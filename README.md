@@ -30,6 +30,7 @@ No sign language needed. Teach the glove a movement you *can* make, and it says 
 - [How it compares](#how-it-compares)
 - [Screenshots](#screenshots)
 - [Architecture](#architecture)
+- [Camera input (no glove needed)](#camera-input-no-glove-needed)
 - [How recognition works](#how-recognition-works)
 - [Performance](#performance)
 - [The glove (hardware)](#the-glove-hardware)
@@ -117,6 +118,17 @@ flowchart LR
 ```
 
 The glove only **measures**; all learning happens in the app. A person's signs can be taught, improved and backed up without reflashing, one glove can serve several patients, and recognition improves with app updates.
+
+## Camera input (no glove needed)
+
+The glove is the best input for bedside use, but nobody should have to wait for hardware to start. Open the glove sheet (the pill at the top) and pick one of the camera options. The phone or laptop camera then acts as a **virtual glove**.
+
+- **Hand shapes.** [MediaPipe](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker) finds 21 points on the hand. How far each finger is bent becomes that finger's flex channel, the direction the palm faces becomes the accelerometer, and how fast the palm turns becomes the gyroscope.
+- **Face and eyes.** For people who cannot move their hands at all (late ALS, locked-in, high spinal injury). Left blink, right blink, eyebrow raise, mouth open and smile fill the five channels; head direction and head-turn speed fill the motion channels. Each person teaches their own movements, so a slow double blink or a small nod can mean "yes".
+
+Either way, the camera output is converted into exactly the same frame the glove sends over Bluetooth (5 channels in millivolts, accel, gyro) and resampled from ~30 fps to the glove's 50 Hz ([`app/lib/camera.ts`](app/lib/camera.ts)). Calibration, sign teaching, the segmenter and the DTW recognizer run unchanged, and so do the Translate screen, the boards and the emergency alarm. The sheet shows a small mirrored preview and whether a hand or face is in view.
+
+**Everything runs on the device.** The MediaPipe runtime and both models are served by the app itself (`public/models`, and `public/mediapipe`, copied from `node_modules` on `npm install`). No video, image or landmark ever leaves the browser, and nothing is recorded; only the taught signs are kept, as they are for the glove.
 
 ## How recognition works
 
@@ -269,7 +281,7 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs all four on eve
 
 ## Privacy and safety
 
-- **On-device:** glove data, recordings and history never leave the device. There is no account, no analytics and no cloud.
+- **On-device:** glove data, camera video, recordings and history never leave the device. There is no account, no analytics and no cloud.
 - **Offline:** installable as an app (PWA). After the first load it works without internet.
 - **Not a medical device:** use it alongside the hospital's nurse-call system, never instead of it. Remove the glove before MRI or defibrillation. The hardware guide has the full hygiene and safety checklist.
 

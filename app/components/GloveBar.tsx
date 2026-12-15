@@ -1,21 +1,53 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useGlove } from '../hooks/useGlove';
 import { useProfiles } from '../hooks/useProfiles';
 import { Icon } from './Icon';
 
-/** Header pill showing glove state; opens a sheet to connect the real glove or the demo glove. */
+/** Small mirrored live view of the camera, so the user can see their hand or face is in frame. */
+function CameraPreview({ video }: { video: HTMLVideoElement }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    el.appendChild(video);
+    video.play().catch(() => {});
+    return () => {
+      if (video.parentNode === el) el.removeChild(video);
+    };
+  }, [video]);
+  // Mirrored like a selfie view, so moving left looks like moving left.
+  return (
+    <div
+      ref={box}
+      aria-hidden
+      className="aspect-[4/3] w-40 shrink-0 -scale-x-100 overflow-hidden rounded-xl bg-black [&>video]:block [&>video]:h-full [&>video]:w-full [&>video]:object-cover"
+    />
+  );
+}
+
+/** Header pill showing glove state; opens a sheet to connect the real glove, the camera or the demo glove. */
 export function GloveBar() {
-  const { status, source, battery, error, bleSupported, connectBle, startDemo, disconnect } = useGlove();
+  const {
+    status, source, battery, error, bleSupported, connectBle, startDemo, disconnect,
+    startCamera, cameraMode, cameraVideo, tracking, cameraSupported,
+  } = useGlove();
   const { active } = useProfiles();
   const [open, setOpen] = useState(false);
   const on = status === 'connected';
 
   const dot = on ? 'dot dot--on' : status === 'connecting' || status === 'reconnecting' ? 'dot dot--busy' : 'dot';
+  const camera = source === 'camera';
   const label = on
-    ? source === 'demo' ? 'Demo glove' : `Glove${battery != null ? ` · ${battery}%` : ''}`
-    : status === 'reconnecting' ? 'Reconnecting…' : status === 'connecting' ? 'Connecting…' : 'Connect glove';
+    ? source === 'demo'
+      ? 'Demo glove'
+      : camera
+        ? `Camera · ${cameraMode === 'face' ? 'face' : 'hand'}`
+        : `Glove${battery != null ? ` · ${battery}%` : ''}`
+    : status === 'reconnecting' ? 'Reconnecting…'
+    : status === 'connecting' ? (camera ? 'Starting camera…' : 'Connecting…')
+    : 'Connect glove';
 
   return (
     <>
@@ -26,7 +58,7 @@ export function GloveBar() {
         aria-label={`Glove: ${label}`}
         onClick={() => setOpen(true)}
       >
-        <Icon name="hand" />
+        <Icon name={camera ? 'camera' : 'hand'} />
         <span className={dot} aria-hidden />
         <span className="whitespace-nowrap">{label}</span>
         {battery != null && battery < 20 && source === 'ble' && <Icon name="battery-low" className="text-[var(--urgent)]" />}
@@ -47,9 +79,23 @@ export function GloveBar() {
               {on
                 ? source === 'demo'
                   ? 'Using the demo glove — make hand shapes with the buttons on the Translate screen.'
-                  : `Connected${battery != null ? ` · battery ${battery}%` : ''}. Signs are recognised on this device.`
-                : 'Connect the GestureTalk glove over Bluetooth, or try everything with the demo glove.'}
+                  : camera
+                    ? cameraMode === 'face'
+                      ? 'Using the camera on your face: blinks, eyebrows, mouth and head turns act like the glove. Video stays on this device.'
+                      : 'Using the camera on your hand: finger bends and wrist turns act like the glove. Video stays on this device.'
+                    : `Connected${battery != null ? ` · battery ${battery}%` : ''}. Signs are recognised on this device.`
+                : 'Connect the GestureTalk glove over Bluetooth, or use the camera with no hardware at all: hand shapes, or face and eyes for people who cannot move their hands. Camera video never leaves this device. You can also try everything with the demo glove.'}
             </p>
+            {on && camera && cameraVideo && (
+              <div className="mb-4 flex items-center gap-3">
+                <CameraPreview video={cameraVideo} />
+                <p role="status" className="text-[0.92em]">
+                  {tracking
+                    ? cameraMode === 'face' ? 'Face seen. Signs are read from your face.' : 'Hand seen. Signs are read from your hand.'
+                    : cameraMode === 'face' ? 'No face seen yet. Look at the camera.' : 'No hand seen yet. Hold your hand up in view.'}
+                </p>
+              </div>
+            )}
             {error && <p role="alert" className="mb-3 rounded-xl bg-[var(--tint-pain)] p-3">{error}</p>}
             {on && active && !active.calibrated && (
               <p className="mb-3 rounded-xl bg-[var(--tint-feel)] p-3 text-[0.92em]">Next: calibrate the glove for {active.name} on the Signs screen.</p>
@@ -70,6 +116,25 @@ export function GloveBar() {
                   </button>
                   {!bleSupported && (
                     <p className="text-[0.85em] text-[var(--muted)]">This browser has no Bluetooth. Use Chrome or Edge on Android, Windows, macOS or ChromeOS.</p>
+                  )}
+                  <button
+                    type="button"
+                    className="key py-4"
+                    disabled={!cameraSupported || status === 'connecting'}
+                    onClick={() => { void startCamera('hand'); }}
+                  >
+                    <span className="inline-flex items-center gap-2"><Icon name="camera" /> Use camera: hand shapes</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="key py-4"
+                    disabled={!cameraSupported || status === 'connecting'}
+                    onClick={() => { void startCamera('face'); }}
+                  >
+                    <span className="inline-flex items-center gap-2"><Icon name="scan-face" /> Use camera: face and eyes</span>
+                  </button>
+                  {!cameraSupported && (
+                    <p className="text-[0.85em] text-[var(--muted)]">This browser cannot use the camera here. Open the app over HTTPS in a current browser.</p>
                   )}
                   <button type="button" className="key py-4" onClick={() => { startDemo(); setOpen(false); }}>
                     <span className="inline-flex items-center gap-2"><Icon name="sparkles" /> Try the demo glove (no hardware)</span>

@@ -5,7 +5,8 @@ import { useAiAvailable } from '../hooks/useAiAvailable';
 import { useApp } from '../hooks/useApp';
 import { speak, speechSupported } from '../lib/speech';
 import { LANGS } from '../lib/vocab';
-import type { Activation } from '../lib/settings';
+import type { Activation, GazeSelect } from '../lib/settings';
+import { requestGazeCalibration } from './GazeLayer';
 
 function Row({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (
@@ -108,6 +109,41 @@ export function SettingsPanel() {
       <Row label="Learn from use" hint="Signs that are recognised and not undone become new practice, so the glove keeps up as movement changes.">
         <input type="checkbox" className="h-7 w-7 accent-[var(--accent)]" checked={s.learnFromUse} onChange={(e) => setSettings({ learnFromUse: e.target.checked })} />
       </Row>
+
+      <Row label="Look to choose (eye pointing)" hint="Uses the face camera: look at a button to choose it. Turn on the camera in face mode from the glove pill. Calibrates on first use.">
+        <input type="checkbox" className="h-7 w-7 accent-[var(--accent)]" checked={s.gaze} onChange={(e) => setSettings({ gaze: e.target.checked })} />
+      </Row>
+
+      {s.gaze && (
+        <>
+          <Row label="Choose a looked-at button by" hint="A long blink is ignored if it is a normal blink. If you choose by blink, don’t also teach blink signs.">
+            <select className={input} value={s.gazeSelect} onChange={(e) => setSettings({ gazeSelect: e.target.value as GazeSelect })}>
+              <option value="dwell">Keep looking (dwell)</option>
+              <option value="blink">A long blink</option>
+              <option value="both">Either</option>
+            </select>
+          </Row>
+          {s.gazeSelect !== 'blink' && (
+            <Row label={`Look time: ${(s.gazeDwellMs / 1000).toFixed(1)} s`} hint="Emergency buttons take 1.5× longer.">
+              <input type="range" className="h-10 accent-[var(--accent)]" min={600} max={1500} step={100} value={s.gazeDwellMs} onChange={(e) => setSettings({ gazeDwellMs: +e.target.value })} />
+            </Row>
+          )}
+          {s.gazeSelect !== 'dwell' && (
+            <Row label={`Long blink: at least ${(s.gazeBlinkMs / 1000).toFixed(1)} s`} hint="Normal blinks last about 0.1–0.4 s.">
+              <input type="range" className="h-10 accent-[var(--accent)]" min={400} max={1500} step={100} value={s.gazeBlinkMs} onChange={(e) => setSettings({ gazeBlinkMs: +e.target.value })} />
+            </Row>
+          )}
+          <Row label="Calibration dots" hint="9 is more accurate; 5 is quicker for someone who tires easily.">
+            <div className="flex gap-2">
+              <select className={`${input} flex-1`} value={s.gazePoints} onChange={(e) => setSettings({ gazePoints: +e.target.value === 5 ? 5 : 9 })}>
+                <option value={9}>9 dots</option>
+                <option value={5}>5 dots</option>
+              </select>
+              <button type="button" className={input} onClick={requestGazeCalibration}>Recalibrate</button>
+            </div>
+          </Row>
+        </>
+      )}
 
       <Row label="High contrast">
         <input type="checkbox" className="h-7 w-7 accent-[var(--accent)]" checked={s.highContrast} onChange={(e) => setSettings({ highContrast: e.target.checked })} />

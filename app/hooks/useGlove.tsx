@@ -5,12 +5,13 @@ import { parseFrame, type Frame } from '../lib/sensors';
 import { DemoGlove, type Shape } from '../lib/simulator';
 import { GLOVE_BATTERY, GLOVE_COMMAND, GLOVE_FRAME, GLOVE_SERVICE, parseBattery } from '../lib/glove';
 import type { CameraMode } from '../lib/camera';
-import type { CameraRun } from '../lib/cameraSource';
+import type { CameraRun, FaceObservation } from '../lib/cameraSource';
 
 export type GloveSource = 'none' | 'ble' | 'demo' | 'camera';
 export type GloveStatus = 'idle' | 'connecting' | 'connected' | 'reconnecting' | 'error';
 
 type Listener = (f: Frame) => void;
+type FaceListener = (o: FaceObservation) => void;
 
 interface GloveState {
   source: GloveSource;
@@ -31,6 +32,8 @@ interface GloveState {
   disconnect: () => void;
   /** Subscribe to raw frames (50 Hz). Returns an unsubscribe function. */
   subscribe: (fn: Listener) => () => void;
+  /** Subscribe to face observations (face camera only, ~30 Hz): gaze features and blink. */
+  subscribeFace: (fn: FaceListener) => () => void;
   /** Latest frame, for live visualisation (read inside rAF, not via state). */
   latest: React.RefObject<Frame | null>;
   buzz: (ms?: number) => void;
@@ -46,6 +49,7 @@ export function GloveProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState('');
   const [bleSupported, setBleSupported] = useState(true);
   const listeners = useRef(new Set<Listener>());
+  const faceListeners = useRef(new Set<FaceListener>());
   const latest = useRef<Frame | null>(null);
   const device = useRef<BluetoothDevice | null>(null);
   const command = useRef<BluetoothRemoteGATTCharacteristic | null>(null);
@@ -159,7 +163,7 @@ export function GloveProvider({ children }: { children: ReactNode }) {
       const video = document.createElement('video');
       try {
         const { startCamera: run } = await import('../lib/cameraSource');
-        cameraRef.current = await run(mode, video, emit);
+        cameraRef.current = await run(mode, video, emit, (o) => faceListeners.current.forEach((fn) => fn(o)));
         setCameraMode(mode);
         setCameraVideo(video);
         setBattery(null);
@@ -196,6 +200,13 @@ export function GloveProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  const subscribeFace = useCallback((fn: FaceListener) => {
+    faceListeners.current.add(fn);
+    return () => {
+      faceListeners.current.delete(fn);
+    };
+  }, []);
+
   const buzz = useCallback((ms = 60) => {
     if (command.current) command.current.writeValue(new TextEncoder().encode(`BUZZ ${Math.round(ms)}`)).catch(() => {});
     else if (source === 'demo' || source === 'camera') navigator.vibrate?.(ms);
@@ -214,8 +225,8 @@ export function GloveProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo<GloveState>(
-    () => ({ source, status, battery, error, bleSupported, connectBle, startDemo, startCamera, cameraMode, cameraVideo, tracking, cameraSupported, disconnect, subscribe, latest, buzz, demo }),
-    [source, status, battery, error, bleSupported, connectBle, startDemo, startCamera, cameraMode, cameraVideo, tracking, cameraSupported, disconnect, subscribe, buzz, demo],
+    () => ({ source, status, battery, error, bleSupported, connectBle, startDemo, startCamera, cameraMode, cameraVideo, tracking, cameraSupported, disconnect, subscribe, subscribeFace, latest, buzz, demo }),
+    [source, status, battery, error, bleSupported, connectBle, startDemo, startCamera, cameraMode, cameraVideo, tracking, cameraSupported, disconnect, subscribe, subscribeFace, buzz, demo],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

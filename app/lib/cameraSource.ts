@@ -4,6 +4,16 @@
 
 import { faceToFrame, handToFrame, Upsampler, yawPitchFromMatrix, type CameraMode, type Point } from './camera';
 import type { Frame } from './sensors';
+import { blinkAmount, gazeFeatures, irisRatio, meshEAR, type GazeFeatures } from './gaze';
+
+/** Per camera frame in face mode: gaze features (null without iris points) and how closed the eyes are. */
+export interface FaceObservation {
+  t: number;
+  /** Null when no face is in view. */
+  features: GazeFeatures | null;
+  /** 0 open .. 1 closed. */
+  blink: number;
+}
 
 export interface CameraRun {
   stop: () => void;
@@ -17,7 +27,12 @@ const MODELS = {
   face: '/models/face_landmarker.task',
 };
 
-export async function startCamera(mode: CameraMode, video: HTMLVideoElement, emit: (f: Frame) => void): Promise<CameraRun> {
+export async function startCamera(
+  mode: CameraMode,
+  video: HTMLVideoElement,
+  emit: (f: Frame) => void,
+  onFace?: (o: FaceObservation) => void,
+): Promise<CameraRun> {
   const stream = await navigator.mediaDevices.getUserMedia({
     video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
     audio: false,
@@ -75,6 +90,13 @@ export async function startCamera(mode: CameraMode, video: HTMLVideoElement, emi
             const m = r.facialTransformationMatrixes?.[0]?.data;
             const { yaw, pitch } = m ? yawPitchFromMatrix(m) : { yaw: 0, pitch: 0 };
             out = faceToFrame(scores, yaw, pitch, prevDir, dt, seq++);
+            if (onFace) {
+              const lm = r.faceLandmarks?.[0] ?? [];
+              const iris = irisRatio(lm);
+              onFace({ t: now, features: iris ? gazeFeatures(iris, yaw, pitch) : null, blink: blinkAmount(scores, meshEAR(lm)) });
+            }
+          } else {
+            onFace?.({ t: now, features: null, blink: 0 });
           }
         }
         seen = !!out;

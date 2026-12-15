@@ -16,6 +16,7 @@ import { ProfilesPanel } from './components/ProfilesPanel';
 import { AlarmOverlay, History, PartnerView } from './components/Overlays';
 import { Icon, type IconName } from './components/Icon';
 import { Tour } from './components/Tour';
+import { GazeLayer } from './components/GazeLayer';
 import { QUICK } from './lib/vocab';
 import { load, save } from './lib/storage';
 
@@ -145,6 +146,7 @@ function Shell() {
       {touring && <Tour tab={tab} setTab={setTab} onClose={endTour} />}
       {showPartner && <PartnerView onClose={() => setShowPartner(false)} />}
       <AlarmOverlay />
+      <GazeLayer />
     </div>
   );
 }

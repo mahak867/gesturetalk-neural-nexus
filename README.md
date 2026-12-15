@@ -31,6 +31,7 @@ No sign language needed. Teach the glove a movement you *can* make, and it says 
 - [Screenshots](#screenshots)
 - [Architecture](#architecture)
 - [Camera input (no glove needed)](#camera-input-no-glove-needed)
+- [Look to choose (eye pointing)](#look-to-choose-eye-pointing)
 - [How recognition works](#how-recognition-works)
 - [Performance](#performance)
 - [The glove (hardware)](#the-glove-hardware)
@@ -129,6 +130,19 @@ The glove is the best input for bedside use, but nobody should have to wait for 
 Either way, the camera output is converted into exactly the same frame the glove sends over Bluetooth (5 channels in millivolts, accel, gyro) and resampled from ~30 fps to the glove's 50 Hz ([`app/lib/camera.ts`](app/lib/camera.ts)). Calibration, sign teaching, the segmenter and the DTW recognizer run unchanged, and so do the Translate screen, the boards and the emergency alarm. The sheet shows a small mirrored preview and whether a hand or face is in view.
 
 **Everything runs on the device.** The MediaPipe runtime and both models are served by the app itself (`public/models`, and `public/mediapipe`, copied from `node_modules` on `npm install`). No video, image or landmark ever leaves the browser, and nothing is recorded; only the taught signs are kept, as they are for the glove.
+
+## Look to choose (eye pointing)
+
+For people who can move their eyes but little else, the face camera can also act as a **pointer**. Turn on the camera in face mode, then tap **Look to choose** in the glove sheet (or in Settings). It works on every screen: phrase boards, pain scale, keyboard and tabs.
+
+1. **Calibrate (about 15 s).** 9 dots (or 5, for someone who tires easily) appear one at a time. The person looks at each until it shrinks. The app reports the fit as good, fair or poor.
+2. **Point.** MediaPipe's face mesh includes the iris centres (points 468 and 473). For each eye the app measures where the iris sits between the eye corners, averages both eyes, and adds head yaw and pitch. A ridge-regularised least-squares affine fit maps these to the screen, so head movement learned during calibration is part of the model, and someone who points with their head rather than their eyes is learned too.
+3. **Smooth and snap.** A One Euro filter keeps the pointer steady when the eyes rest and quick when they jump. The pointer then snaps to the nearest large button, with a little stickiness so the highlight doesn't flicker between neighbours. Webcam-grade accuracy is enough because the targets are big.
+4. **Choose.** Either keep looking (a ring fills in 0.6–1.5 s, configurable) or close the eyes deliberately for at least 0.6 s. Normal blinks (0.1–0.4 s) and resting with the eyes shut are ignored. A chosen button must be looked away from before it can fire again, so staring doesn't repeat a phrase. Emergency buttons need 1.5× the dwell time.
+
+The maths is dependency-free and unit-tested in [`app/lib/gaze.ts`](app/lib/gaze.ts); the overlay is [`app/components/GazeLayer.tsx`](app/components/GazeLayer.tsx). It runs on a phone's front camera with the same on-device model as the face channels, with no GPU or WebGPU needed.
+
+> **Not yet tested on real devices or with patients.** The calibration, smoothing, snapping, dwell and blink logic are unit-tested with synthetic data. Accuracy depends on the camera, light and distance; expect to use it with the large phrase-board buttons rather than the letter keyboard.
 
 ## How recognition works
 
@@ -237,6 +251,8 @@ app/
 │   ├── profiles.ts         People, signs, starter vocabulary, validation
 │   ├── simulator.ts        Demo glove (hand shapes, noise, tremor)
 │   ├── vocab.ts            Touch-board phrases (English / हिन्दी), pain scale
+│   ├── camera.ts           Camera hand/face landmarks → glove frames
+│   ├── gaze.ts             Eye pointing: iris ratio, calibration fit, One Euro, snapping, dwell, blink
 │   ├── tour.ts             Guided-tour steps, derived from app state
 │   └── prediction.ts       Offline word prediction for the keyboard
 ├── hooks/
@@ -295,6 +311,8 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs all four on eve
 - [ ] Custom PCB
 
 ## Acknowledgements
+
+Eye pointing borrows ideas (no code) from [Project Iris](https://github.com/shawnsony07/iris) (MediaPipe iris ratio, least-squares affine calibration, snapping to buttons, a dwell ring) and [OptiKey](https://github.com/OptiKey/OptiKey) (dwell lock-on and re-arm). Smoothing is the [One Euro filter](https://gery.casiez.net/1euro/) (Casiez, Roussel & Vogel, CHI 2012); the eye-aspect-ratio blink fallback is from Soukupová & Čech (2016).
 
 Prior work that shaped this project: [SignSpeak](https://arxiv.org/html/2407.12020v2) (open flex-glove dataset and time-series models), [Cboard](https://www.cboard.io/) and [AsTeRICS Grid](https://github.com/asterics/AsTeRICS-Grid) (open-source AAC), and the [Deaf community's critique](https://www.kqed.org/futureofyou/165394/invention-translates-sign-language-into-speech-some-in-deaf-community-unimpressed) of sign gloves built without their input. That critique is why GestureTalk is built around what each user can do, rather than a fixed language.
 

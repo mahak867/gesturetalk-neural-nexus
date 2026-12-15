@@ -4,8 +4,10 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { parseFrame, type Frame } from '../lib/sensors';
 import { DemoGlove, type Shape } from '../lib/simulator';
 import { GLOVE_BATTERY, GLOVE_COMMAND, GLOVE_FRAME, GLOVE_SERVICE, parseBattery } from '../lib/glove';
+import type { CameraMode } from '../lib/camera';
+import type { CameraRun } from '../lib/cameraSource';
 
-export type GloveSource = 'none' | 'ble' | 'demo';
+export type GloveSource = 'none' | 'ble' | 'demo' | 'camera';
 export type GloveStatus = 'idle' | 'connecting' | 'connected' | 'reconnecting' | 'error';
 
 type Listener = (f: Frame) => void;
@@ -18,6 +20,14 @@ interface GloveState {
   bleSupported: boolean;
   connectBle: () => Promise<void>;
   startDemo: () => void;
+  /** Use the phone or laptop camera instead of the glove (hand shapes, or face and eyes). */
+  startCamera: (mode: CameraMode) => Promise<void>;
+  cameraMode: CameraMode | null;
+  /** The live camera element, for a small preview. */
+  cameraVideo: HTMLVideoElement | null;
+  /** Whether the camera currently sees a hand or face. */
+  tracking: boolean;
+  cameraSupported: boolean;
   disconnect: () => void;
   /** Subscribe to raw frames (50 Hz). Returns an unsubscribe function. */
   subscribe: (fn: Listener) => () => void;
@@ -41,9 +51,15 @@ export function GloveProvider({ children }: { children: ReactNode }) {
   const command = useRef<BluetoothRemoteGATTCharacteristic | null>(null);
   const demoRef = useRef<DemoGlove | null>(null);
   const want = useRef(false);
+  const cameraRef = useRef<CameraRun | null>(null);
+  const [cameraMode, setCameraMode] = useState<CameraMode | null>(null);
+  const [cameraVideo, setCameraVideo] = useState<HTMLVideoElement | null>(null);
+  const [tracking, setTracking] = useState(false);
+  const [cameraSupported, setCameraSupported] = useState(true);
 
   useEffect(() => {
     setBleSupported('bluetooth' in navigator);
+    setCameraSupported(!!navigator.mediaDevices?.getUserMedia);
   }, []);
 
   const emit = useCallback((f: Frame) => {
@@ -80,6 +96,11 @@ export function GloveProvider({ children }: { children: ReactNode }) {
     want.current = false;
     demoRef.current?.stop();
     demoRef.current = null;
+    cameraRef.current?.stop();
+    cameraRef.current = null;
+    setCameraMode(null);
+    setCameraVideo(null);
+    setTracking(false);
     device.current?.gatt?.disconnect();
     device.current = null;
     command.current = null;
@@ -129,6 +150,36 @@ export function GloveProvider({ children }: { children: ReactNode }) {
     setError('');
   }, [emit, stopAll]);
 
+  const startCamera = useCallback(
+    async (mode: CameraMode) => {
+      stopAll();
+      setStatus('connecting');
+      setSource('camera');
+      setError('');
+      const video = document.createElement('video');
+      try {
+        const { startCamera: run } = await import('../lib/cameraSource');
+        cameraRef.current = await run(mode, video, emit);
+        setCameraMode(mode);
+        setCameraVideo(video);
+        setBattery(null);
+        setStatus('connected');
+      } catch (e) {
+        const denied = e instanceof Error && (e.name === 'NotAllowedError' || e.name === 'SecurityError');
+        setSource('none');
+        setStatus('error');
+        setError(denied ? 'Camera permission was refused. Allow the camera for this site and try again.' : 'Could not start the camera on this device.');
+      }
+    },
+    [emit, stopAll],
+  );
+
+  useEffect(() => {
+    if (source !== 'camera') return;
+    const id = setInterval(() => setTracking(!!cameraRef.current?.tracking()), 400);
+    return () => clearInterval(id);
+  }, [source]);
+
   const disconnect = useCallback(() => {
     stopAll();
     setSource('none');
@@ -147,7 +198,7 @@ export function GloveProvider({ children }: { children: ReactNode }) {
 
   const buzz = useCallback((ms = 60) => {
     if (command.current) command.current.writeValue(new TextEncoder().encode(`BUZZ ${Math.round(ms)}`)).catch(() => {});
-    else if (source === 'demo') navigator.vibrate?.(ms);
+    else if (source === 'demo' || source === 'camera') navigator.vibrate?.(ms);
   }, [source]);
 
   const demo = useMemo(
@@ -163,8 +214,8 @@ export function GloveProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo<GloveState>(
-    () => ({ source, status, battery, error, bleSupported, connectBle, startDemo, disconnect, subscribe, latest, buzz, demo }),
-    [source, status, battery, error, bleSupported, connectBle, startDemo, disconnect, subscribe, buzz, demo],
+    () => ({ source, status, battery, error, bleSupported, connectBle, startDemo, startCamera, cameraMode, cameraVideo, tracking, cameraSupported, disconnect, subscribe, latest, buzz, demo }),
+    [source, status, battery, error, bleSupported, connectBle, startDemo, startCamera, cameraMode, cameraVideo, tracking, cameraSupported, disconnect, subscribe, buzz, demo],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -3,7 +3,7 @@ import type { NextConfig } from 'next';
 const csp = [
   "default-src 'self'",
   // Next.js injects inline bootstrap scripts.
-  "script-src 'self' 'unsafe-inline'",
+  "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'",
   "worker-src 'self'",
   "connect-src 'self'",
   "style-src 'self' 'unsafe-inline'",
@@ -20,7 +20,7 @@ const nextConfig: NextConfig = {
       headers: [
         { key: 'X-Content-Type-Options', value: 'nosniff' },
         { key: 'Referrer-Policy', value: 'no-referrer' },
-        { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), bluetooth=(self)' },
+        { key: 'Permissions-Policy', value: 'camera=(self), microphone=(), geolocation=(), bluetooth=(self)' },
         { key: 'Content-Security-Policy', value: csp },
       ],
     },

@@ -4,18 +4,67 @@ export function speechSupported(): boolean {
   return typeof window !== 'undefined' && 'speechSynthesis' in window;
 }
 
-/** Pick the chosen voice, else the best match for the language, else the browser default. */
-export function pickVoice(voices: SpeechSynthesisVoice[], lang: Lang, voiceURI: string) {
-  const chosen = voices.find((v) => v.voiceURI === voiceURI);
-  if (chosen) return chosen;
-  const tag = LANGS.find((l) => l.id === lang)?.bcp47 ?? 'en-IN';
+/** The fields of SpeechSynthesisVoice that voice choice uses (so tests can pass plain objects). */
+export type VoiceLike = Pick<SpeechSynthesisVoice, 'voiceURI' | 'name' | 'lang' | 'localService'>;
+
+/**
+ * How well the voice fits the language:
+ *  chosen   – the person picked it in Settings
+ *  exact    – same language and region, e.g. ta-IN for Tamil
+ *  language – same language, other region, e.g. ta-LK or en-GB
+ *  none     – no voice for this language; the browser default is used and may not read the script
+ */
+export type VoiceMatch = 'chosen' | 'exact' | 'language' | 'none';
+
+const norm = (tag: string) => tag.replace('_', '-').toLowerCase();
+
+/** Best voice for the language: the chosen one, else an Indian-locale voice, else any voice of the language. On-device voices win ties. */
+export function resolveVoice<V extends VoiceLike>(voices: V[], lang: Lang, voiceURI: string): { voice: V | null; match: VoiceMatch } {
+  const tag = norm(LANGS.find((l) => l.id === lang)?.bcp47 ?? 'en-IN');
   const base = tag.split('-')[0];
-  return (
-    voices.find((v) => v.lang === tag) ??
-    voices.find((v) => v.lang.toLowerCase().startsWith(base)) ??
-    null
-  );
+  const chosen = voiceURI ? voices.find((v) => v.voiceURI === voiceURI) : undefined;
+  if (chosen) return { voice: chosen, match: 'chosen' };
+  const rank = (v: V) => {
+    const t = norm(v.lang);
+    const lang = t === tag ? 2 : t.split('-')[0] === base ? 1 : 0;
+    return lang * 2 + (v.localService ? 1 : 0);
+  };
+  let best: V | null = null;
+  let bestRank = 1; // must at least match the language
+  for (const v of voices) {
+    const r = rank(v);
+    if (r > bestRank) { best = v; bestRank = r; }
+  }
+  if (!best) return { voice: null, match: 'none' };
+  return { voice: best, match: norm(best.lang) === tag ? 'exact' : 'language' };
 }
+
+/** Pick the chosen voice, else the best match for the language, else null (browser default). */
+export function pickVoice<V extends VoiceLike>(voices: V[], lang: Lang, voiceURI: string): V | null {
+  return resolveVoice(voices, lang, voiceURI).voice;
+}
+
+/** One line for Settings saying which voice will speak and whether it suits the language. */
+export function describeVoice(voices: VoiceLike[], lang: Lang, voiceURI: string): { text: string; ok: boolean } {
+  const { voice, match } = resolveVoice(voices, lang, voiceURI);
+  const name = LANGS.find((l) => l.id === lang)?.name ?? 'this language';
+  if (!voice) {
+    return {
+      ok: false,
+      text: `No ${name} voice on this device, so speech may be silent or wrong. The message is still shown in large text. On Android: Settings → Text-to-speech → Speech Services by Google → install ${name} voice data.`,
+    };
+  }
+  const where = voice.localService ? 'on this device' : 'online voice, needs internet';
+  const fit = match === 'language' ? ` (${voice.lang}, not the Indian accent)` : ` (${voice.lang})`;
+  return { ok: true, text: `Speaking with ${voice.name}${fit}, ${where}.` };
+}
+
+/** A short sample sentence to test the voice in each language. */
+export const VOICE_TEST: Record<Lang, string> = {
+  en: 'Hello, this is my voice',
+  hi: 'नमस्ते, यह मेरी आवाज़ है',
+  ta: 'வணக்கம், இது என் குரல்',
+};
 
 export function speak(text: string, opts: { lang: Lang; rate: number; voiceURI: string }) {
   if (!speechSupported() || !text.trim()) return;

@@ -17,7 +17,7 @@ import { AlarmOverlay, History, PartnerView } from './components/Overlays';
 import { Icon, type IconName } from './components/Icon';
 import { Tour } from './components/Tour';
 import { GazeLayer } from './components/GazeLayer';
-import { QUICK } from './lib/vocab';
+import { pick, QUICK } from './lib/vocab';
 import { load, save } from './lib/storage';
 
 /** Set NEXT_PUBLIC_DEMO_MODE=1 on a public deploy to show the simulator banner and offer the tour. */
@@ -26,12 +26,12 @@ const TOUR_KEY = 'gt.tourDone';
 
 type Tab = 'translate' | 'signs' | 'board' | 'history' | 'settings';
 
-const TABS: { id: Tab; icon: IconName; en: string; hi: string }[] = [
-  { id: 'translate', icon: 'hand', en: 'Translate', hi: 'अनुवाद' },
-  { id: 'signs', icon: 'hand-heart', en: 'Signs', hi: 'इशारे' },
-  { id: 'board', icon: 'layout-grid', en: 'Board', hi: 'बोर्ड' },
-  { id: 'history', icon: 'history', en: 'History', hi: 'इतिहास' },
-  { id: 'settings', icon: 'settings', en: 'Settings', hi: 'सेटिंग्स' },
+const TABS: { id: Tab; icon: IconName; en: string; hi: string; ta: string }[] = [
+  { id: 'translate', icon: 'hand', en: 'Translate', hi: 'अनुवाद', ta: 'மொழிபெயர்' },
+  { id: 'signs', icon: 'hand-heart', en: 'Signs', hi: 'इशारे', ta: 'சைகைகள்' },
+  { id: 'board', icon: 'layout-grid', en: 'Board', hi: 'बोर्ड', ta: 'பலகை' },
+  { id: 'history', icon: 'history', en: 'History', hi: 'इतिहास', ta: 'வரலாறு' },
+  { id: 'settings', icon: 'settings', en: 'Settings', hi: 'सेटिंग्स', ta: 'அமைப்புகள்' },
 ];
 
 function Shell() {
@@ -41,7 +41,6 @@ function Shell() {
   const [showPartner, setShowPartner] = useState(false);
   const [touring, setTouring] = useState(false);
   const [tourDone, setTourDone] = useState(true);
-  const hi = settings.lang === 'hi';
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- read device storage after hydration
@@ -100,7 +99,7 @@ function Shell() {
           )}
           <button type="button" data-scan className="pill pill--urgent shrink-0" onClick={callHelp} aria-label="Call for help now">
             <Icon name="siren" />
-            {hi ? 'मदद' : 'Help'}
+            {pick(settings.lang, { en: 'Help', hi: 'मदद', ta: 'உதவி' })}
           </button>
         </div>
       </header>

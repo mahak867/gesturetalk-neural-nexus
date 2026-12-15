@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { buildPrompt, MAX_INPUT, parseSuggestions } from '../../lib/suggest';
+import { isLang } from '../../lib/vocab';
 
 // Talks to an Ollama server you run yourself (default: on this machine).
 // Nothing is sent to any third-party service.
@@ -48,7 +49,7 @@ export async function POST(req: Request) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         model: OLLAMA_MODEL,
-        prompt: buildPrompt(text, lang === 'hi' ? 'hi' : 'en'),
+        prompt: buildPrompt(text, isLang(lang) ? lang : 'en'),
         stream: false,
         options: { num_predict: 80, temperature: 0.4 },
       }),

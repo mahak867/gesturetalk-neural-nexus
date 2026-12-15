@@ -1,4 +1,4 @@
-import type { Lang } from './vocab';
+import { isLang, type Lang } from './vocab';
 
 export type Activation = 'tap' | 'release' | 'dwell';
 /** How a looked-at button is chosen in "Look to choose" mode. */
@@ -72,7 +72,7 @@ export function normalizeSettings(raw: unknown): Settings {
   const s = (raw && typeof raw === 'object' ? raw : {}) as Partial<Record<keyof Settings, unknown>>;
   const d = DEFAULT_SETTINGS;
   return {
-    lang: s.lang === 'hi' ? 'hi' : 'en',
+    lang: isLang(s.lang) ? s.lang : 'en',
     activation: s.activation === 'tap' || s.activation === 'dwell' ? s.activation : 'release',
     dwellMs: clamp(s.dwellMs, 300, 3000, d.dwellMs),
     debounceMs: clamp(s.debounceMs, 0, 2000, d.debounceMs),

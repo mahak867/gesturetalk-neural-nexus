@@ -11,12 +11,12 @@ import { DemoPad } from './DemoPad';
 
 type Sub = 'needs' | 'feel' | 'talk' | 'pain' | 'type';
 
-const SUBS: { id: Sub; icon: string; en: string; hi: string }[] = [
-  { id: 'needs', icon: '🙋', en: 'Needs', hi: 'ज़रूरतें' },
-  { id: 'feel', icon: '💬', en: 'Feelings', hi: 'भावनाएँ' },
-  { id: 'talk', icon: '🗣️', en: 'Talk', hi: 'बातचीत' },
-  { id: 'pain', icon: '🤕', en: 'Pain', hi: 'दर्द' },
-  { id: 'type', icon: '⌨️', en: 'Type', hi: 'लिखें' },
+const SUBS: { id: Sub; icon: string; en: string; hi: string; ta: string }[] = [
+  { id: 'needs', icon: '🙋', en: 'Needs', hi: 'ज़रूरतें', ta: 'தேவைகள்' },
+  { id: 'feel', icon: '💬', en: 'Feelings', hi: 'भावनाएँ', ta: 'உணர்வுகள்' },
+  { id: 'talk', icon: '🗣️', en: 'Talk', hi: 'बातचीत', ta: 'பேச்சு' },
+  { id: 'pain', icon: '🤕', en: 'Pain', hi: 'दर्द', ta: 'வலி' },
+  { id: 'type', icon: '⌨️', en: 'Type', hi: 'लिखें', ta: 'எழுது' },
 ];
 
 /** Touch boards: for days the hand is too tired for the glove, or for carers. */

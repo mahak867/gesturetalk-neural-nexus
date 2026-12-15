@@ -13,6 +13,7 @@ describe('settings', () => {
     expect(s.lang).toBe('en');
     expect(s.activation).toBe('release');
     expect(s.rate).toBe(DEFAULT_SETTINGS.rate);
+    expect(normalizeSettings({ lang: 'ta' }).lang).toBe('ta');
   });
   it('round-trips through storage and survives corrupt JSON', () => {
     save('k', { a: 1 });

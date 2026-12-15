@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { useApp } from '../hooks/useApp';
 import { useProfiles } from '../hooks/useProfiles';
 import { evaluate } from '../lib/recognizer';
-import { STARTER_SIGNS, type Sign, type SignAction } from '../lib/profiles';
+import { STARTER_SIGNS, starterOutput, type Sign, type SignAction } from '../lib/profiles';
 import { Calibrate } from './Calibrate';
 import { RecordSign } from './RecordSign';
 import { Sheet } from './Sheet';
@@ -137,7 +137,7 @@ function AddSign({ existing, onCreate, onClose }: {
   const [action, setAction] = useState<SignAction>('say');
   const [instant, setInstant] = useState(false);
   const have = new Set(existing.map((s) => s.output.toLowerCase()));
-  const starters = STARTER_SIGNS.filter((s) => !have.has((settings.lang === 'hi' ? s.hi : s.output).toLowerCase()));
+  const starters = STARTER_SIGNS.filter((s) => !have.has(starterOutput(s, settings.lang).toLowerCase()));
 
   return (
     <Sheet title="Teach a sign" onClose={onClose} wide>
@@ -146,7 +146,7 @@ function AddSign({ existing, onCreate, onClose }: {
           <h3 className="mb-2 font-bold">Suggested</h3>
           <div className="mb-5 grid gap-2 sm:grid-cols-2">
             {starters.map((s) => {
-              const out = settings.lang === 'hi' ? s.hi : s.output;
+              const out = starterOutput(s, settings.lang);
               return (
                 <button
                   key={s.output}

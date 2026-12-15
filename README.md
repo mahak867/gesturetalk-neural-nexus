@@ -32,6 +32,7 @@ No sign language needed. Teach the glove a movement you *can* make, and it says 
 - [Architecture](#architecture)
 - [Camera input (no glove needed)](#camera-input-no-glove-needed)
 - [Look to choose (eye pointing)](#look-to-choose-eye-pointing)
+- [Languages and voices](#languages-and-voices)
 - [How recognition works](#how-recognition-works)
 - [Performance](#performance)
 - [The glove (hardware)](#the-glove-hardware)
@@ -144,6 +145,14 @@ The maths is dependency-free and unit-tested in [`app/lib/gaze.ts`](app/lib/gaze
 
 > **Not yet tested on real devices or with patients.** The calibration, smoothing, snapping, dwell and blink logic are unit-tested with synthetic data. Accuracy depends on the camera, light and distance; expect to use it with the large phrase-board buttons rather than the letter keyboard.
 
+## Languages and voices
+
+The touch boards, pain scale, quick answers and starter signs are in **English, हिन्दी (Hindi) and தமிழ் (Tamil)**. Pick the language in **Settings**.
+
+Speech uses the voices already on the phone or laptop (the browser's `speechSynthesis`), so it works offline when the voice is installed. The app picks, in order: the voice chosen in Settings, an Indian-locale voice (`en-IN`, `hi-IN`, `ta-IN`), any voice of that language, preferring on-device voices over online ones. Settings shows which voice will speak, whether it is on the device, and warns when the device has no voice for the language (for example how to add Tamil on Android: Settings → Text-to-speech → Speech Services by Google → install Tamil). The message is always shown in large text as well, so nothing depends on the voice alone.
+
+> **Tamil wording needs a native speaker's check.** The Tamil phrases were written for this project and have not yet been reviewed by a native speaker or a Tamil-speaking clinician. Please open an issue with corrections. Some app chrome (settings, sign teaching) is still English in Tamil mode.
+
 ## How recognition works
 
 ```mermaid
@@ -250,7 +259,8 @@ app/
 │   ├── recognizer.ts       Segmenter, DTW, classification, self-test
 │   ├── profiles.ts         People, signs, starter vocabulary, validation
 │   ├── simulator.ts        Demo glove (hand shapes, noise, tremor)
-│   ├── vocab.ts            Touch-board phrases (English / हिन्दी), pain scale
+│   ├── vocab.ts            Touch-board phrases (English / हिन्दी / தமிழ்), pain scale
+│   ├── speech.ts           Voice choice (Indian-locale, on-device first), alarm
 │   ├── camera.ts           Camera hand/face landmarks → glove frames
 │   ├── gaze.ts             Eye pointing: iris ratio, calibration fit, One Euro, snapping, dwell, blink
 │   ├── tour.ts             Guided-tour steps, derived from app state
@@ -306,7 +316,8 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs all four on eve
 - [ ] Supervised trials with ALS and stroke patients and their speech-language therapists
 - [ ] Two-glove signing
 - [ ] Fabric (Velostat) sensors to bring the glove under ₹1,000
-- [ ] More languages for the touch boards (Tamil, Bengali, Marathi…)
+- [x] Tamil touch boards and voice (wording awaits a native speaker's check)
+- [ ] More languages for the touch boards (Bengali, Marathi, Telugu…)
 - [ ] Opt-in, anonymised dataset of accessible signs to give new users a head start
 - [ ] Custom PCB
 

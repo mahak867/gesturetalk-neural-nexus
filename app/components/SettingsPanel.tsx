@@ -3,8 +3,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useAiAvailable } from '../hooks/useAiAvailable';
 import { useApp } from '../hooks/useApp';
-import { speak, speechSupported } from '../lib/speech';
-import { LANGS } from '../lib/vocab';
+import { describeVoice, speak, speechSupported, VOICE_TEST } from '../lib/speech';
+import { isLang, LANGS } from '../lib/vocab';
 import type { Activation, GazeSelect } from '../lib/settings';
 import { requestGazeCalibration } from './GazeLayer';
 
@@ -34,25 +34,29 @@ export function SettingsPanel() {
   }, []);
 
   const langVoices = voices.filter((v) => v.lang.toLowerCase().startsWith(s.lang));
+  const voiceInfo = describeVoice(voices, s.lang, s.voiceURI);
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-[repeat(2,minmax(0,1fr))]">
-      <Row label="Language">
-        <select className={input} value={s.lang} onChange={(e) => setSettings({ lang: e.target.value as 'en' | 'hi', voiceURI: '' })}>
+      <Row label="Language" hint={s.lang === 'ta' ? 'Tamil phrases are new and still need checking by a native speaker.' : undefined}>
+        <select className={input} value={s.lang} onChange={(e) => setSettings({ lang: isLang(e.target.value) ? e.target.value : 'en', voiceURI: '' })}>
           {LANGS.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
         </select>
       </Row>
 
-      <Row label="Voice" hint={langVoices.length ? undefined : 'No voice for this language is installed on this device; the default voice will be used.'}>
+      <Row label="Voice">
         <div className="flex gap-2">
           <select className={`${input} flex-1`} value={s.voiceURI} onChange={(e) => setSettings({ voiceURI: e.target.value })}>
             <option value="">Automatic</option>
             {langVoices.map((v) => <option key={v.voiceURI} value={v.voiceURI}>{v.name}</option>)}
           </select>
-          <button type="button" className={input} onClick={() => speak(s.lang === 'hi' ? 'नमस्ते, यह मेरी आवाज़ है' : 'Hello, this is my voice', s)}>
+          <button type="button" className={input} onClick={() => speak(VOICE_TEST[s.lang], s)}>
             ▶ Test
           </button>
         </div>
+        {voices.length > 0 && (
+          <span role="status" className={`text-[0.85em] ${voiceInfo.ok ? 'text-[var(--muted)]' : 'font-semibold text-[var(--urgent)]'}`}>{voiceInfo.text}</span>
+        )}
       </Row>
 
       <Row label={`Speaking speed: ${s.rate.toFixed(1)}×`}>

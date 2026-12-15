@@ -4,7 +4,7 @@
 
 import { DEFAULT_CALIBRATION, type Calibration } from './sensors';
 import type { Seq } from './recognizer';
-import type { Lang } from './vocab';
+import { isLang, type Lang } from './vocab';
 
 export type SignAction = 'say' | 'speak' | 'delete' | 'clear' | 'help' | 'next' | 'select';
 
@@ -52,18 +52,23 @@ export function newProfile(name: string, lang: Lang = 'en'): Profile {
  * Ordered by need: control signs first so a person can always say yes, no
  * and call for help even with only three signs learned.
  */
-export const STARTER_SIGNS: { output: string; hi: string; action: SignAction; instant: boolean; urgent: boolean; tip: string }[] = [
-  { output: 'Yes', hi: 'हाँ', action: 'say', instant: true, urgent: false, tip: 'Something easy and quick, e.g. thumb up' },
-  { output: 'No', hi: 'नहीं', action: 'say', instant: true, urgent: false, tip: 'Clearly different from yes, e.g. wrist turn' },
-  { output: 'Help! I need someone now', hi: 'मदद! मुझे अभी किसी की ज़रूरत है', action: 'help', instant: true, urgent: true, tip: 'Something you never do by accident' },
-  { output: 'I am in pain', hi: 'मुझे दर्द हो रहा है', action: 'say', instant: true, urgent: false, tip: '' },
-  { output: 'water', hi: 'पानी', action: 'say', instant: false, urgent: false, tip: '' },
-  { output: 'toilet', hi: 'शौचालय', action: 'say', instant: false, urgent: false, tip: '' },
-  { output: 'please call the nurse', hi: 'कृपया नर्स को बुलाइए', action: 'say', instant: true, urgent: false, tip: '' },
-  { output: 'thank you', hi: 'धन्यवाद', action: 'say', instant: true, urgent: false, tip: '' },
-  { output: '(speak sentence)', hi: '(वाक्य बोलें)', action: 'speak', instant: false, urgent: false, tip: 'Says everything signed so far' },
-  { output: '(delete last)', hi: '(पिछला हटाएँ)', action: 'delete', instant: false, urgent: false, tip: 'Undo a wrong sign' },
+export const STARTER_SIGNS: { output: string; hi: string; ta: string; action: SignAction; instant: boolean; urgent: boolean; tip: string }[] = [
+  { output: 'Yes', hi: 'हाँ', ta: 'ஆம்', action: 'say', instant: true, urgent: false, tip: 'Something easy and quick, e.g. thumb up' },
+  { output: 'No', hi: 'नहीं', ta: 'இல்லை', action: 'say', instant: true, urgent: false, tip: 'Clearly different from yes, e.g. wrist turn' },
+  { output: 'Help! I need someone now', hi: 'मदद! मुझे अभी किसी की ज़रूरत है', ta: 'உதவி! எனக்கு உடனே யாராவது வேண்டும்', action: 'help', instant: true, urgent: true, tip: 'Something you never do by accident' },
+  { output: 'I am in pain', hi: 'मुझे दर्द हो रहा है', ta: 'எனக்கு வலிக்கிறது', action: 'say', instant: true, urgent: false, tip: '' },
+  { output: 'water', hi: 'पानी', ta: 'தண்ணீர்', action: 'say', instant: false, urgent: false, tip: '' },
+  { output: 'toilet', hi: 'शौचालय', ta: 'கழிவறை', action: 'say', instant: false, urgent: false, tip: '' },
+  { output: 'please call the nurse', hi: 'कृपया नर्स को बुलाइए', ta: 'தயவுசெய்து நர்ஸைக் கூப்பிடுங்கள்', action: 'say', instant: true, urgent: false, tip: '' },
+  { output: 'thank you', hi: 'धन्यवाद', ta: 'நன்றி', action: 'say', instant: true, urgent: false, tip: '' },
+  { output: '(speak sentence)', hi: '(वाक्य बोलें)', ta: '(வாக்கியத்தைச் சொல்)', action: 'speak', instant: false, urgent: false, tip: 'Says everything signed so far' },
+  { output: '(delete last)', hi: '(पिछला हटाएँ)', ta: '(கடைசியை நீக்கு)', action: 'delete', instant: false, urgent: false, tip: 'Undo a wrong sign' },
 ];
+
+/** A starter sign's words in the person's language. */
+export function starterOutput(s: { output: string; hi: string; ta: string }, lang: Lang): string {
+  return lang === 'hi' ? s.hi : lang === 'ta' ? s.ta : s.output;
+}
 
 // ───────── validation for stored / imported data ─────────
 
@@ -87,7 +92,7 @@ function isSign(v: unknown): v is Sign {
 export function isProfile(v: unknown): v is Profile {
   const p = v as Profile;
   return (
-    !!p && typeof p.id === 'string' && typeof p.name === 'string' && (p.lang === 'en' || p.lang === 'hi') &&
+    !!p && typeof p.id === 'string' && typeof p.name === 'string' && isLang(p.lang) &&
     !!p.calibration && isNumArr(p.calibration.relaxed, 5) && isNumArr(p.calibration.bent, 5) &&
     typeof p.calibrated === 'boolean' && isNumArr(p.rest, 9) &&
     Array.isArray(p.signs) && p.signs.length <= 300 && p.signs.every(isSign)

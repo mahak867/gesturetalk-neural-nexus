@@ -2,14 +2,13 @@
 
 import { useState } from 'react';
 import { useApp } from '../hooks/useApp';
-import { BODY_PARTS, PAIN_LEVELS, painSentence } from '../lib/vocab';
+import { BODY_PARTS, PAIN_LEVELS, painSentence, pick } from '../lib/vocab';
 import { Key } from './Key';
 
 /** Two steps: where (optional), then how much. Faces + numbers (Wong-Baker style). */
 export function PainBoard() {
   const { settings, say } = useApp();
   const [part, setPart] = useState<string | undefined>();
-  const hi = settings.lang === 'hi';
   const partName = BODY_PARTS.find((b) => b.id === part)?.text[settings.lang];
 
   return (
@@ -17,8 +16,8 @@ export function PainBoard() {
       <section>
         <h2 className="mb-2 flex items-baseline gap-2 text-[1.05em] font-bold">
           <Step n={1} />
-          {hi ? 'दर्द कहाँ है?' : 'Where does it hurt?'}
-          <span className="text-[0.8em] font-normal text-[var(--muted)]">{hi ? 'वैकल्पिक' : 'optional'}</span>
+          {pick(settings.lang, { en: 'Where does it hurt?', hi: 'दर्द कहाँ है?', ta: 'வலி எங்கே?' })}
+          <span className="text-[0.8em] font-normal text-[var(--muted)]">{pick(settings.lang, { en: 'optional', hi: 'वैकल्पिक', ta: 'விருப்பம்' })}</span>
         </h2>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {BODY_PARTS.map((b) => (
@@ -38,7 +37,7 @@ export function PainBoard() {
       <section>
         <h2 className="mb-2 flex items-baseline gap-2 text-[1.05em] font-bold">
           <Step n={2} />
-          {hi ? 'कितना दर्द है?' : 'How much?'}
+          {pick(settings.lang, { en: 'How much?', hi: 'कितना दर्द है?', ta: 'எவ்வளவு வலி?' })}
           {partName && <span className="text-[0.85em] font-normal capitalize text-[var(--muted)]">· {partName}</span>}
         </h2>
         <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">

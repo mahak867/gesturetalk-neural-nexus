@@ -114,6 +114,10 @@ export function SettingsPanel() {
         <input type="checkbox" className="h-7 w-7 accent-[var(--accent)]" checked={s.learnFromUse} onChange={(e) => setSettings({ learnFromUse: e.target.checked })} />
       </Row>
 
+      <Row label="Carer asks: suggest replies" hint="Shows the carer's question, spoken or typed, with three answers to pick. Off by default. Typing works offline; next to the microphone the app says whether this browser turns speech into text on the device or online.">
+        <input type="checkbox" className="h-7 w-7 accent-[var(--accent)]" checked={s.listen} onChange={(e) => setSettings({ listen: e.target.checked })} />
+      </Row>
+
       <Row label="Look to choose (eye pointing)" hint="Uses the face camera: look at a button to choose it. Turn on the camera in face mode from the glove pill. Calibrates on first use.">
         <input type="checkbox" className="h-7 w-7 accent-[var(--accent)]" checked={s.gaze} onChange={(e) => setSettings({ gaze: e.target.checked })} />
       </Row>

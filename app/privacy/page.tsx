@@ -12,7 +12,9 @@ export default function Privacy() {
         <li>Speech is produced by your device’s built-in voice.</li>
         <li>Sign recognition runs entirely in this browser. Glove data and recorded signs are never uploaded. A backup file is only created when you choose “Back up”.</li>
         <li>The glove connects directly to this device over Bluetooth. Its data never leaves the device.</li>
-        <li>AI sentence suggestions are off by default. When turned on, what you type is sent only to the Ollama server configured by whoever runs this app (by default the same computer).</li>
+        <li>The camera (hand or face mode, and Look to choose) is processed in this browser. No video or image is uploaded or recorded.</li>
+        <li>“Carer asks” is off by default. When you press “Hear the carer”, the browser’s own speech recognition turns the carer’s words into text. Some browsers do this on the device; others (Chrome without an on-device model) send the audio to the browser maker’s speech service. The app tells you which before it listens. Typed questions never leave the device.</li>
+        <li>AI sentence suggestions are off by default. When turned on, what you type, and the carer’s question for smart replies, is sent only to the Ollama server configured by whoever runs this app (by default the same computer).</li>
       </ul>
       <p className="mt-6 text-sm opacity-75">
         GestureTalk is a communication aid, not a medical device. It does not replace nurse call systems or clinical monitoring.

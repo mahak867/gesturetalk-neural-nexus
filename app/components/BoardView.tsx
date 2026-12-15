@@ -8,6 +8,7 @@ import { PhraseBoard } from './PhraseBoard';
 import { PainBoard } from './PainBoard';
 import { Keyboard } from './Keyboard';
 import { DemoPad } from './DemoPad';
+import { ListenPanel } from './ListenPanel';
 
 type Sub = 'needs' | 'feel' | 'talk' | 'pain' | 'type';
 
@@ -28,6 +29,7 @@ export function BoardView({ onShow }: { onShow: () => void }) {
   return (
     <div className="grid gap-3">
       <MessageBar onShow={onShow} />
+      <ListenPanel onMore={setSub} />
       <div role="tablist" aria-label="Boards" className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
         {SUBS.map((s) => (
           <button

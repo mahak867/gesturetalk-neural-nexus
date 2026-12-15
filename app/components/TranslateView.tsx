@@ -11,6 +11,7 @@ import { HandViz } from './HandViz';
 import { Icon, type IconName } from './Icon';
 import { Key } from './Key';
 import { QuickBar } from './MessageBar';
+import { ListenPanel } from './ListenPanel';
 
 /** The main screen: sign with the glove, see and hear the translation. */
 export function TranslateView({ onShow, goSigns, onTour }: { onShow: () => void; goSigns: () => void; onTour?: () => void }) {
@@ -50,6 +51,8 @@ export function TranslateView({ onShow, goSigns, onTour }: { onShow: () => void;
           <ToolKey icon="x" label="Clear sentence" text={hi ? 'साफ़' : 'Clear'} dim={!tokens.length} onActivate={clear} />
         </div>
       </section>
+
+      <ListenPanel />
 
       {!connected ? (
         <Setup

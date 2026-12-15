@@ -9,6 +9,8 @@ import { classify, resample, type Seq } from '../lib/recognizer';
 import { sentenceText, type Sign, type Token } from '../lib/profiles';
 import { decide, shouldLearn } from '../lib/translate';
 import { advanceScan } from './useScanner';
+import { isSignLog, logAttempt, pruneLog, type SignLog } from '../lib/drift';
+import { load, save } from '../lib/storage';
 
 export interface Recognition {
   at: number;
@@ -30,11 +32,15 @@ interface TranslatorState {
   speakSentence: () => void;
   /** Route segments to a recorder instead of the translator. */
   setCapture: (fn: ((seg: Seq) => void) | null) => void;
+  /** Per-sign daily closeness log for the active person (ability drift). */
+  signLog: SignLog;
 }
 
 const Ctx = createContext<TranslatorState | null>(null);
 const LEARN_MIN_CONFIDENCE = 0.55;
 const LEARN_DELAY_MS = 5000;
+const LOG_KEY = 'gt.signLog';
+const isLogs = (v: unknown): v is Record<string, SignLog> => !!v && typeof v === 'object' && Object.values(v).every(isSignLog);
 
 export function TranslatorProvider({ children }: { children: ReactNode }) {
   const { settings, say, setMessage, alarm, dismissAlarm } = useApp();
@@ -47,6 +53,24 @@ export function TranslatorProvider({ children }: { children: ReactNode }) {
   const pendingLearn = useRef<{ signId: string; sample: Seq; timer: ReturnType<typeof setTimeout> } | null>(null);
   const autoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const tokensRef = useRef<Token[]>([]);
+  // Ability drift, per person: only daily counts and sums, no movement data.
+  const [logs, setLogs] = useState<Record<string, SignLog>>({});
+  const [logsReady, setLogsReady] = useState(false);
+  useEffect(() => {
+    /* eslint-disable react-hooks/set-state-in-effect -- read device storage after hydration */
+    setLogs(load(LOG_KEY, {}, isLogs));
+    setLogsReady(true);
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, []);
+  useEffect(() => { if (logsReady) save(LOG_KEY, logs); }, [logs, logsReady]);
+  const activeId = active?.id;
+  const signIds = useMemo(() => active?.signs.map((s) => s.id).join('|') ?? '', [active]);
+  useEffect(() => {
+    if (!activeId) return;
+    // Forget deleted signs.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- derived cleanup when signs change
+    setLogs((l) => (l[activeId] ? { ...l, [activeId]: pruneLog(l[activeId], signIds.split('|')) } : l));
+  }, [activeId, signIds]);
   useEffect(() => {
     tokensRef.current = tokens;
     setMessage(sentenceText(tokens));
@@ -85,6 +109,10 @@ export function TranslatorProvider({ children }: { children: ReactNode }) {
       const sign = active.signs.find((s) => s.id === m.id) ?? null;
       const runnerUp = active.signs.find((s) => s.id === (sign ? m.runnerUp : m.closest)) ?? null;
       setLast({ at: Date.now(), sign, confidence: m.confidence, runnerUp });
+      if (m.closest) {
+        const pid = active.id, closest = m.closest, ratio = m.distance / m.limit, ok = !!sign;
+        setLogs((l) => ({ ...l, [pid]: logAttempt(l[pid] ?? {}, closest, ratio, ok, Date.now()) }));
+      }
 
       if (!sign) {
         buzz(25); // short tick: "seen, not understood"
@@ -152,8 +180,8 @@ export function TranslatorProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<TranslatorState>(
-    () => ({ tokens, sentence: sentenceText(tokens), last, live, setPaused, undo, clear, speakSentence, setCapture }),
-    [tokens, last, live, undo, clear, speakSentence, setCapture],
+    () => ({ tokens, sentence: sentenceText(tokens), last, live, setPaused, undo, clear, speakSentence, setCapture, signLog: (active && logs[active.id]) || {} }),
+    [tokens, last, live, undo, clear, speakSentence, setCapture, active, logs],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

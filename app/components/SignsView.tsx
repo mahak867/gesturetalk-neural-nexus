@@ -3,6 +3,8 @@
 import { useMemo, useState } from 'react';
 import { useApp } from '../hooks/useApp';
 import { useProfiles } from '../hooks/useProfiles';
+import { useTranslator } from '../hooks/useTranslator';
+import { dailySeries, dayKey, signTrend, type DayStat } from '../lib/drift';
 import { evaluate } from '../lib/recognizer';
 import { STARTER_SIGNS, starterOutput, type Sign, type SignAction } from '../lib/profiles';
 import { Calibrate } from './Calibrate';
@@ -25,6 +27,8 @@ export function SignsView() {
   const [recording, setRecording] = useState<Sign | null>(null);
   const [adding, setAdding] = useState(false);
   const [calibrating, setCalibrating] = useState(false);
+  const { signLog } = useTranslator();
+  const [today] = useState(() => dayKey(Date.now()));
 
   const signs = useMemo(() => active?.signs ?? [], [active]);
   const report = useMemo(
@@ -88,6 +92,7 @@ export function SignsView() {
                   </div>
                   <Quality acc={acc} samples={s.samples.length} />
                 </div>
+                <Drift days={signLog[s.id] ?? []} today={today} onPractice={() => setRecording(s)} />
                 {worst && acc != null && acc < 100 && (
                   <p className="rounded-lg bg-[var(--tint-feel)] px-2 py-1 text-[0.8em]">
                     Sometimes read as {worst[0] === '(not recognised)' ? 'nothing' : `“${nameOf(worst[0])}”`} — add practice or make it more distinct.
@@ -111,11 +116,52 @@ export function SignsView() {
       <p className="text-[0.82em] text-[var(--muted)]">
         Self-test: each recorded attempt is checked against the others. Signs below 80% need more practice or a more distinct movement.
         As abilities change, add new practice — older samples are replaced automatically, and with “learn from use” on, recognised signs keep teaching the glove.
+        The small chart under each sign shows the last 14 days: each bar is how far that day’s attempts were from the taught sign (the dashed line is where a sign is refused). Only daily counts are kept, never the movements.
       </p>
 
       {adding && <AddSign existing={signs} onCreate={create} onClose={() => setAdding(false)} />}
       {recording && <RecordSign sign={recording} onClose={() => setRecording(null)} />}
       {calibrating && <Calibrate onClose={() => setCalibrating(false)} />}
+    </div>
+  );
+}
+
+/**
+ * Ability drift for one sign: a 14-day sparkline of how close each day's attempts came to
+ * the taught examples (taller = further away, nearer to being refused), and a nudge to
+ * practise again when the sign is getting harder to make.
+ */
+function Drift({ days, today, onPractice }: { days: DayStat[]; today: string; onPractice: () => void }) {
+  const trend = signTrend(days);
+  if (!days.length) return null;
+  const series = dailySeries(days, today, 14);
+  const label =
+    trend.status === 'harder' ? 'Getting harder to make'
+    : trend.status === 'easier' ? 'Getting easier'
+    : trend.status === 'steady' ? `Steady over ${trend.days} days`
+    : 'Trend shows after a few days of use';
+  return (
+    <div className="grid gap-1.5">
+      <div className="flex items-end gap-2">
+        <svg viewBox="0 0 70 20" className="h-5 w-[70px] shrink-0" role="img" aria-label={`Last 14 days: ${label}`}>
+          <line x1="0" y1="10" x2="70" y2="10" stroke="var(--line)" strokeDasharray="2 2" />
+          {series.map((v, i) =>
+            v == null ? null : (
+              <rect key={i} x={i * 5 + 0.5} y={20 - Math.min(20, v * 10)} width="4" height={Math.max(1, Math.min(20, v * 10))} rx="1"
+                fill={v >= 0.85 ? 'var(--urgent)' : v >= 0.6 ? 'var(--focus)' : 'var(--yes)'} />
+            ),
+          )}
+        </svg>
+        <span className={`text-[0.8em] ${trend.status === 'harder' ? 'font-semibold text-[var(--urgent)]' : 'text-[var(--muted)]'}`}>{label}</span>
+      </div>
+      {trend.status === 'harder' && (
+        <div className="flex items-center gap-2 rounded-lg bg-[var(--tint-pain)] px-2 py-1.5 text-[0.8em]">
+          <span className="flex-1">
+            Lately this sign comes out further from how it was taught{trend.recentMissRate >= 0.2 ? `, and ${Math.round(trend.recentMissRate * 100)}% of tries were refused` : ''}. Re-record it the way it is made now?
+          </span>
+          <button type="button" className="key shrink-0 px-3 py-1.5" onClick={onPractice}>Re-record</button>
+        </div>
+      )}
     </div>
   );
 }

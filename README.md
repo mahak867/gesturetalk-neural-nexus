@@ -33,6 +33,7 @@ No sign language needed. Teach the glove a movement you *can* make, and it says 
 - [Camera input (no glove needed)](#camera-input-no-glove-needed)
 - [Look to choose (eye pointing)](#look-to-choose-eye-pointing)
 - [Languages and voices](#languages-and-voices)
+- [Carer asks: suggested replies](#carer-asks-suggested-replies)
 - [How recognition works](#how-recognition-works)
 - [Performance](#performance)
 - [The glove (hardware)](#the-glove-hardware)
@@ -153,6 +154,17 @@ Speech uses the voices already on the phone or laptop (the browser's `speechSynt
 
 > **Tamil wording needs a native speaker's check.** The Tamil phrases were written for this project and have not yet been reviewed by a native speaker or a Tamil-speaking clinician. Please open an issue with corrections. Some app chrome (settings, sign teaching) is still English in Tamil mode.
 
+## Carer asks: suggested replies
+
+Most bedside talk is the doctor or nurse asking and the patient answering. Turn on **Carer asks** in Settings and a panel appears on the Translate and Board screens. The carer taps **Hear the carer** and speaks (or types the question), and the patient gets **three large answers** to pick with one tap, a glance (Look to choose), a blink, a switch or a glove sign.
+
+- **Offline and instant, on any phone.** [`app/lib/replies.ts`](app/lib/replies.ts) recognises what the question is about (pain, how bad, where, breathing, water, food, toilet, sleep, temperature, family, how they feel, what they need, any yes/no question) in English, Hindi and Tamil, in script or romanised, and answers from the board vocabulary in the patient's language. "How bad is the pain out of 10?" gives *A little pain (2/10) · Bad pain (6/10) · Very bad pain (8/10)* plus a link to the full pain board. Words the patient has used before come first.
+- **Statements, not bare yes/no, where it matters.** "Is it hard to breathe?" gives *I'm breathing fine · A little hard to breathe · I can't breathe well*, because "yes" to a negatively worded question is easy to misread.
+- **Speech-to-text is the browser's.** The app uses the Web Speech API and says, before listening, where the audio goes: on the device where the browser supports it (Chrome 139+ can download an on-device model per language, offered as a button), otherwise the browser's online speech service (Google, in Chrome). It is off by default, starts only when pressed, and typing the question always works offline.
+- **Optional smart replies.** If the local Ollama server is set up (the same one as the keyboard's sentence suggestions), up to three extra AI-written replies are added under the offline ones when they arrive. They never delay or replace the offline replies.
+
+> On-device Whisper (transformers.js) and a browser-side LLM (WebLLM) were considered but not added yet: both need a large model download from the internet on first use and WebGPU or a fast laptop for the LLM, which conflicts with "works offline on a phone". They remain on the roadmap as opt-in extras.
+
 ## How recognition works
 
 ```mermaid
@@ -261,6 +273,8 @@ app/
 │   ├── simulator.ts        Demo glove (hand shapes, noise, tremor)
 │   ├── vocab.ts            Touch-board phrases (English / हिन्दी / தமிழ்), pain scale
 │   ├── speech.ts           Voice choice (Indian-locale, on-device first), alarm
+│   ├── replies.ts          Carer's question → intent → three replies (en / hi / ta)
+│   ├── listen.ts           Web Speech API helpers: on-device check, results, errors
 │   ├── camera.ts           Camera hand/face landmarks → glove frames
 │   ├── gaze.ts             Eye pointing: iris ratio, calibration fit, One Euro, snapping, dwell, blink
 │   ├── tour.ts             Guided-tour steps, derived from app state
@@ -307,7 +321,7 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs all four on eve
 
 ## Privacy and safety
 
-- **On-device:** glove data, camera video, recordings and history never leave the device. There is no account, no analytics and no cloud.
+- **On-device:** glove data, camera video, recordings and history never leave the device. There is no account, no analytics and no cloud. The one exception is opt-in: **Hear the carer** uses the browser's speech recognition, which on some browsers (Chrome without an on-device model) sends the carer's audio to the browser maker's service. The app says which applies before it listens, and typing the question avoids it.
 - **Offline:** installable as an app (PWA). After the first load it works without internet.
 - **Not a medical device:** use it alongside the hospital's nurse-call system, never instead of it. Remove the glove before MRI or defibrillation. The hardware guide has the full hygiene and safety checklist.
 
@@ -318,6 +332,7 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs all four on eve
 - [ ] Fabric (Velostat) sensors to bring the glove under ₹1,000
 - [x] Tamil touch boards and voice (wording awaits a native speaker's check)
 - [ ] More languages for the touch boards (Bengali, Marathi, Telugu…)
+- [ ] Opt-in on-device Whisper for carer speech where the browser has no on-device recogniser
 - [ ] Opt-in, anonymised dataset of accessible signs to give new users a head start
 - [ ] Custom PCB
 

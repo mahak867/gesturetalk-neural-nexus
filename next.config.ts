@@ -20,7 +20,7 @@ const nextConfig: NextConfig = {
       headers: [
         { key: 'X-Content-Type-Options', value: 'nosniff' },
         { key: 'Referrer-Policy', value: 'no-referrer' },
-        { key: 'Permissions-Policy', value: 'camera=(self), microphone=(), geolocation=(), bluetooth=(self)' },
+        { key: 'Permissions-Policy', value: 'camera=(self), microphone=(self), geolocation=(), bluetooth=(self)' },
         { key: 'Content-Security-Policy', value: csp },
       ],
     },

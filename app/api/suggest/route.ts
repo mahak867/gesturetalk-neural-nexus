@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { buildPrompt, MAX_INPUT, parseSuggestions } from '../../lib/suggest';
+import { buildPrompt, buildReplyPrompt, MAX_INPUT, parseSuggestions } from '../../lib/suggest';
 import { isLang } from '../../lib/vocab';
 
 // Talks to an Ollama server you run yourself (default: on this machine).
@@ -38,7 +38,7 @@ export async function POST(req: Request) {
   } catch {
     return NextResponse.json({ error: 'invalid JSON' }, { status: 400 });
   }
-  const { text, lang } = (body ?? {}) as { text?: unknown; lang?: unknown };
+  const { text, lang, mode } = (body ?? {}) as { text?: unknown; lang?: unknown; mode?: unknown };
   if (typeof text !== 'string' || !text.trim() || text.length > MAX_INPUT) {
     return NextResponse.json({ error: 'text must be 1–300 characters' }, { status: 400 });
   }
@@ -49,7 +49,7 @@ export async function POST(req: Request) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         model: OLLAMA_MODEL,
-        prompt: buildPrompt(text, isLang(lang) ? lang : 'en'),
+        prompt: (mode === 'reply' ? buildReplyPrompt : buildPrompt)(text, isLang(lang) ? lang : 'en'),
         stream: false,
         options: { num_predict: 80, temperature: 0.4 },
       }),

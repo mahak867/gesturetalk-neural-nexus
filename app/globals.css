@@ -233,6 +233,28 @@ button, a, [role='button'] {
   z-index: 1;
 }
 
+/* Look to choose: the gaze cursor, the looked-at button's frame and its dwell ring. */
+.gaze-cursor {
+  position: fixed; left: 0; top: 0; z-index: 60; width: 22px; height: 22px; margin: -11px 0 0 -11px;
+  border-radius: 999px; pointer-events: none;
+  background: color-mix(in srgb, var(--accent) 35%, transparent);
+  border: 2px solid var(--accent);
+  transition: opacity 150ms ease;
+}
+.gaze-frame {
+  position: fixed; left: 0; top: 0; z-index: 59; pointer-events: none;
+  border: 5px solid var(--focus); border-radius: calc(var(--radius) + 4px);
+  box-shadow: 0 0 0 10px color-mix(in srgb, var(--focus) 30%, transparent);
+  transition: transform 120ms var(--ease-out), width 120ms var(--ease-out), height 120ms var(--ease-out), opacity 120ms ease;
+}
+.gaze-ring { position: fixed; left: 0; top: 0; z-index: 61; pointer-events: none; }
+.gaze-ring circle { fill: none; stroke-width: 7; }
+.gaze-chosen { animation: gaze-chosen 320ms var(--ease-out) 1; }
+@keyframes gaze-chosen { 40% { box-shadow: 0 0 0 22px color-mix(in srgb, var(--yes) 45%, transparent); border-color: var(--yes); } }
+/* Calibration dot shrinks while the person looks at it, so the eye settles on its centre. */
+.gaze-dot { animation: gaze-dot var(--dot-ms, 1600ms) var(--ease-out) both; }
+@keyframes gaze-dot { from { transform: translate(-50%, -50%) scale(1.8); } to { transform: translate(-50%, -50%) scale(0.55); } }
+
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 
@@ -240,5 +262,7 @@ button, a, [role='button'] {
   .key, .tab, .pill, .icon-btn, .overlay, .sheet, .fade-in, .tour { transition: opacity 150ms ease, background-color 150ms ease; transform: none !important; }
   .tab-icon, .tour-bar { transition: none; }
   .tab[aria-current='page'] .tab-icon { transform: none; }
-  .alarm-pulse, .sign-in, .nudge-once, .confidence-fill { animation: none; }
+  .alarm-pulse, .sign-in, .nudge-once, .confidence-fill, .gaze-chosen { animation: none; }
+  .gaze-frame { transition: none; }
+  .gaze-dot { animation: none; transform: translate(-50%, -50%); }
 }

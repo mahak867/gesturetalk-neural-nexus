@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useGlove } from '../hooks/useGlove';
 import { useProfiles } from '../hooks/useProfiles';
+import { useApp } from '../hooks/useApp';
 import { Icon } from './Icon';
 
 /** Small mirrored live view of the camera, so the user can see their hand or face is in frame. */
@@ -34,6 +35,7 @@ export function GloveBar() {
     startCamera, cameraMode, cameraVideo, tracking, cameraSupported,
   } = useGlove();
   const { active } = useProfiles();
+  const { settings, setSettings } = useApp();
   const [open, setOpen] = useState(false);
   const on = status === 'connected';
 
@@ -103,7 +105,21 @@ export function GloveBar() {
 
             <div className="grid gap-2">
               {on ? (
-                <button type="button" className="key py-4" onClick={() => { disconnect(); setOpen(false); }}>Disconnect</button>
+                <>
+                  {camera && cameraMode === 'face' && (
+                    <button
+                      type="button"
+                      className={`key py-4 ${settings.gaze ? 'key--selected' : 'key--accent'}`}
+                      aria-pressed={settings.gaze}
+                      onClick={() => { setSettings({ gaze: !settings.gaze }); setOpen(false); }}
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        <Icon name="eye" /> {settings.gaze ? 'Look to choose: on (tap to stop)' : 'Look to choose: point with the eyes'}
+                      </span>
+                    </button>
+                  )}
+                  <button type="button" className="key py-4" onClick={() => { disconnect(); setOpen(false); }}>Disconnect</button>
+                </>
               ) : (
                 <>
                   <button

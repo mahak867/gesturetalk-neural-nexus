@@ -22,3 +22,17 @@ describe('settings', () => {
     expect(load('k', 'v', (x): x is string => typeof x === 'string')).toBe('v');
   });
 });
+
+describe('look-to-choose settings', () => {
+  it('defaults to off, dwell, 1 s, 9 dots', () => {
+    const s = normalizeSettings({});
+    expect([s.gaze, s.gazeSelect, s.gazeDwellMs, s.gazePoints]).toEqual([false, 'dwell', 1000, 9]);
+  });
+  it('clamps dwell to 0.6–1.5 s and rejects unknown values', () => {
+    expect(normalizeSettings({ gazeDwellMs: 100 }).gazeDwellMs).toBe(600);
+    expect(normalizeSettings({ gazeDwellMs: 9000 }).gazeDwellMs).toBe(1500);
+    expect(normalizeSettings({ gazeSelect: 'wink', gazePoints: 7 }).gazeSelect).toBe('dwell');
+    expect(normalizeSettings({ gazePoints: 5 }).gazePoints).toBe(5);
+    expect(normalizeSettings({ gazeSelect: 'both', gaze: true })).toMatchObject({ gazeSelect: 'both', gaze: true });
+  });
+});

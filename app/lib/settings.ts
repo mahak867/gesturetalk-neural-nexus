@@ -1,6 +1,8 @@
 import type { Lang } from './vocab';
 
 export type Activation = 'tap' | 'release' | 'dwell';
+/** How a looked-at button is chosen in "Look to choose" mode. */
+export type GazeSelect = 'dwell' | 'blink' | 'both';
 
 export interface Settings {
   lang: Lang;
@@ -27,6 +29,15 @@ export interface Settings {
   /** Add confidently recognised, un-undone signs as new samples, so recognition follows changes over time. */
   learnFromUse: boolean;
   patientName: string;
+  /** "Look to choose": point with the eyes (face camera), choose by dwell or a long blink. */
+  gaze: boolean;
+  gazeSelect: GazeSelect;
+  /** How long to keep looking at a button to choose it. */
+  gazeDwellMs: number;
+  /** Shortest eyes-closed time that counts as a deliberate "choose" blink. */
+  gazeBlinkMs: number;
+  /** Calibration dots: 5 (quicker) or 9 (more accurate). */
+  gazePoints: 5 | 9;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -46,6 +57,11 @@ export const DEFAULT_SETTINGS: Settings = {
   autoSpeakMs: 0,
   learnFromUse: true,
   patientName: '',
+  gaze: false,
+  gazeSelect: 'dwell',
+  gazeDwellMs: 1000,
+  gazeBlinkMs: 600,
+  gazePoints: 9,
 };
 
 const clamp = (n: unknown, lo: number, hi: number, d: number) =>
@@ -72,5 +88,10 @@ export function normalizeSettings(raw: unknown): Settings {
     autoSpeakMs: clamp(s.autoSpeakMs, 0, 10000, d.autoSpeakMs),
     learnFromUse: s.learnFromUse !== false,
     patientName: typeof s.patientName === 'string' ? s.patientName.slice(0, 60) : '',
+    gaze: s.gaze === true,
+    gazeSelect: s.gazeSelect === 'blink' || s.gazeSelect === 'both' ? s.gazeSelect : 'dwell',
+    gazeDwellMs: clamp(s.gazeDwellMs, 600, 1500, d.gazeDwellMs),
+    gazeBlinkMs: clamp(s.gazeBlinkMs, 400, 1500, d.gazeBlinkMs),
+    gazePoints: s.gazePoints === 5 ? 5 : 9,
   };
 }

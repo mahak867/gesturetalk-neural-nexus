@@ -92,6 +92,9 @@ describe('few-shot recognition', () => {
     const accepted = classify(record('fist', 1)[0], templates);
     expect(accepted.closest).toBe('fist');
     expect(accepted.runnerUp).not.toBe('fist');
+    // distance / limit feeds the ability-drift log: inside the limit when accepted.
+    expect(accepted.distance / accepted.limit).toBeLessThanOrEqual(1);
+    expect(refused.limit).toBeGreaterThan(0);
   });
 
   it('leave-one-out evaluation reports high accuracy', () => {

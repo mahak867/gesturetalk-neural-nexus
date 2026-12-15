@@ -216,6 +216,8 @@ export interface Match {
   runnerUp: string | null;
   /** Nearest known sign even when it was rejected, so the app can explain a refusal. */
   closest: string | null;
+  /** The closest sign's reject limit; distance / limit is 0 for a perfect match, 1 at the edge. */
+  limit: number;
 }
 
 /**
@@ -245,13 +247,13 @@ export function classify(seg: Seq, templates: Template[], strictness = 1): Match
     }))
     .sort((x, y) => x.d - y.d);
 
-  if (best.length === 0) return { id: null, distance: Infinity, confidence: 0, runnerUp: null, closest: null };
+  if (best.length === 0) return { id: null, distance: Infinity, confidence: 0, runnerUp: null, closest: null, limit: Infinity };
   const [top, second] = best;
   const fit = Math.max(0, 1 - top.d / top.limit);
   const margin = second ? Math.min(1, (second.d - top.d) / Math.max(top.d, 1e-6)) : 1;
   const confidence = Math.round(fit * Math.min(1, 0.4 + margin) * 100) / 100;
   const accepted = top.d <= top.limit && confidence >= 0.15;
-  return { id: accepted ? top.id : null, distance: top.d, confidence: accepted ? confidence : 0, runnerUp: second?.id ?? null, closest: top.id };
+  return { id: accepted ? top.id : null, distance: top.d, confidence: accepted ? confidence : 0, runnerUp: second?.id ?? null, closest: top.id, limit: top.limit };
 }
 
 /**

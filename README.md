@@ -189,6 +189,7 @@ flowchart TD
 - **Matching** uses [dynamic time warping](https://en.wikipedia.org/wiki/Dynamic_time_warping) with a Sakoe–Chiba band, weighting finger bend over orientation over motion. It handles signs made faster or slower than when they were taught.
 - **Rejection limits** are set per sign from how consistent that person's own examples are. A person with tremor gets wider limits automatically, and the global strictness setting can shift them.
 - **Self-test** runs leave-one-out on every example. It shows which signs need more practice and which ones get confused.
+- **Ability drift.** With ALS, MS or after a stroke, movement changes over weeks. Each recognition (and each near miss) is logged as how close it came to the sign's own limit, kept only as daily counts and sums per sign for 60 days ([`app/lib/drift.ts`](app/lib/drift.ts)). The Signs screen shows a 14-day chart per sign, and when a sign is drifting towards being refused (a rising least-squares trend, most recent tries near the limit, or many recent refusals) it says *"Getting harder to make"* and offers to re-record it the way the person makes it now, before it starts failing.
 
 The whole recognizer is under 300 lines of dependency-free TypeScript ([`app/lib/recognizer.ts`](app/lib/recognizer.ts)) and takes about 2 ms per sign.
 
@@ -275,6 +276,7 @@ app/
 │   ├── speech.ts           Voice choice (Indian-locale, on-device first), alarm
 │   ├── replies.ts          Carer's question → intent → three replies (en / hi / ta)
 │   ├── listen.ts           Web Speech API helpers: on-device check, results, errors
+│   ├── drift.ts            Ability drift: per-sign daily closeness log and trend
 │   ├── camera.ts           Camera hand/face landmarks → glove frames
 │   ├── gaze.ts             Eye pointing: iris ratio, calibration fit, One Euro, snapping, dwell, blink
 │   ├── tour.ts             Guided-tour steps, derived from app state

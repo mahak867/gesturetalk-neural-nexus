@@ -1,0 +1,244 @@
+@import 'tailwindcss';
+
+/* ───────────── Tokens ─────────────
+   Warm paper background reduces glare on a bedside screen at night.
+   Colour is never the only signal: every coloured key also has an icon + word.
+   Category tints follow the AAC convention of colour-coding word groups. */
+:root {
+  --bg: #f4f3ef;
+  --surface: #ffffff;
+  --surface-2: #faf9f6;
+  --fg: #15171a;
+  --muted: #5f6570;
+  --line: #e2e0d9;
+  --accent: #2457c5;
+  --accent-ink: #ffffff;
+  --focus: #ffb300;
+  --yes: #17803d;
+  --no: #c2321f;
+  --urgent: #d42a1c;
+  --tint-needs: #e8f0ff;
+  --tint-feel: #fff4dc;
+  --tint-talk: #f1ebff;
+  --tint-pain: #ffece8;
+  --shadow: 0 1px 0 rgb(0 0 0 / 0.03), 0 1px 3px rgb(0 0 0 / 0.07);
+  --shadow-lg: 0 10px 30px rgb(0 0 0 / 0.12);
+  --radius: 18px;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --nav-h: 68px;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-contrast='high']) {
+    --bg: #0f1113;
+    --surface: #1a1d21;
+    --surface-2: #15181b;
+    --fg: #eef0f3;
+    --muted: #9aa1ac;
+    --line: #2b3036;
+    --accent: #3268d8;
+    --yes: #2a9a52;
+    --no: #d6493b;
+    --urgent: #e0392b;
+    --tint-needs: #1b2536;
+    --tint-feel: #2e2716;
+    --tint-talk: #251f36;
+    --tint-pain: #36201d;
+    --shadow: 0 1px 0 rgb(255 255 255 / 0.03) inset;
+    --shadow-lg: 0 10px 30px rgb(0 0 0 / 0.5);
+    color-scheme: dark;
+  }
+}
+
+:root[data-contrast='high'] {
+  --bg: #000; --surface: #000; --surface-2: #000; --fg: #fff; --muted: #fff; --line: #fff;
+  --accent: #0a4dff; --focus: #ffea00;
+  --tint-needs: #000; --tint-feel: #000; --tint-talk: #000; --tint-pain: #000;
+  --shadow: none; --shadow-lg: none;
+  color-scheme: dark;
+}
+
+/* ───────────── Base / mobile platform layer ───────────── */
+html {
+  -webkit-tap-highlight-color: transparent; /* we provide our own :active feedback */
+  -webkit-text-size-adjust: 100%;
+  overscroll-behavior: none; /* no pull-to-refresh wiping a half-typed message */
+}
+
+body {
+  min-height: 100dvh;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'Noto Sans', 'Noto Sans Devanagari', sans-serif;
+  font-size: 1.125rem;
+  line-height: 1.35;
+  -webkit-font-smoothing: antialiased;
+}
+
+input, textarea, select { font-size: max(16px, 1rem); } /* < 16px makes iOS zoom on focus */
+
+button, a, [role='button'] {
+  touch-action: manipulation; /* removes the double-tap-zoom delay */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* ───────────── Keys ───────────── */
+.key {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius);
+  border: 1.5px solid var(--line);
+  background: var(--surface);
+  color: var(--fg);
+  font-weight: 600;
+  box-shadow: var(--shadow);
+  transition: transform 160ms var(--ease-out), background-color 160ms ease, border-color 160ms ease;
+}
+.key:active { transform: scale(0.97); }
+.key:disabled { opacity: 0.55; }
+/* Nothing to undo or clear yet: quieter, but text keeps full contrast (no opacity). */
+.key--dim { color: var(--muted); border-style: dashed; box-shadow: none; }
+.key:focus-visible { outline: 4px solid var(--focus); outline-offset: 2px; }
+
+.key--yes    { background: var(--yes);    border-color: transparent; color: #fff; }
+.key--no     { background: var(--no);     border-color: transparent; color: #fff; }
+.key--urgent { background: var(--urgent); border-color: transparent; color: #fff; }
+.key--accent,
+.key--selected { background: var(--accent); border-color: transparent; color: var(--accent-ink); }
+.key--ghost  { background: transparent; box-shadow: none; }
+.key--soft   { background: var(--surface-2); box-shadow: none; }
+
+.key--tint-needs { background: var(--tint-needs); }
+.key--tint-feel  { background: var(--tint-feel); }
+.key--tint-talk  { background: var(--tint-talk); }
+.key--tint-pain  { background: var(--tint-pain); }
+
+@media (hover: hover) and (pointer: fine) {
+  .key:not(.key--yes, .key--no, .key--urgent, .key--accent, .key--selected):hover { border-color: color-mix(in srgb, var(--fg) 25%, var(--line)); }
+  .key--yes:hover, .key--no:hover, .key--urgent:hover, .key--accent:hover { filter: brightness(1.06); }
+}
+
+.dwell-bar {
+  position: absolute; inset: auto 0 0 0; height: 6px;
+  background: var(--focus);
+  transform-origin: left;
+}
+
+.card {
+  background: var(--surface);
+  border: 1.5px solid var(--line);
+  border-radius: calc(var(--radius) + 4px);
+  box-shadow: var(--shadow);
+}
+
+/* ───────────── Bottom navigation (thumb zone) ───────────── */
+.bottom-nav {
+  position: fixed; inset: auto 0 0 0; z-index: 30;
+  padding: 6px max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-right));
+  background: var(--surface); /* opaque: labels must stay legible over any content */
+  border-top: 1px solid var(--line);
+  box-shadow: 0 -6px 20px rgb(0 0 0 / 0.06);
+}
+.tab {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  min-height: 56px; border-radius: 14px; font-size: 0.78em; font-weight: 600; color: var(--muted);
+  transition: transform 160ms var(--ease-out), background-color 160ms ease, color 160ms ease;
+}
+.tab:active { transform: scale(0.95); }
+.tab[aria-current='page'] { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.tab:focus-visible { outline: 4px solid var(--focus); outline-offset: 1px; }
+.tab-icon { font-size: 1.5em; transition: transform 200ms var(--ease-out); }
+.tab[aria-current='page'] .tab-icon { transform: translateY(-1px) scale(1.06); }
+
+/* Line icons in the chrome. Sized by font-size so they scale with the text-size setting. */
+.icon { display: inline-block; width: 1em; height: 1em; flex-shrink: 0; vertical-align: -0.14em; }
+
+.icon-btn {
+  display: grid; place-items: center; width: 48px; height: 48px; border-radius: 14px;
+  border: 1.5px solid var(--line); background: var(--surface); box-shadow: var(--shadow); font-size: 1.3em;
+  transition: transform 160ms var(--ease-out);
+}
+.icon-btn:active { transform: scale(0.94); }
+.icon-btn[aria-pressed='true'] { background: var(--accent); color: #fff; border-color: transparent; }
+.icon-btn:focus-visible { outline: 4px solid var(--focus); outline-offset: 2px; }
+
+.pill {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 16px; border-radius: 999px;
+  border: 1.5px solid var(--line); background: var(--surface); box-shadow: var(--shadow); font-weight: 700;
+  transition: transform 160ms var(--ease-out), background-color 200ms ease;
+}
+.pill:active { transform: scale(0.97); }
+.pill:focus-visible { outline: 4px solid var(--focus); outline-offset: 2px; }
+.pill--cta { background: var(--accent); color: #fff; border-color: transparent; }
+/* Always-visible emergency button: one tap from every screen. */
+.pill--urgent { background: var(--urgent); color: #fff; border-color: transparent; min-height: 52px; padding: 0 14px; gap: 6px; }
+.pill--urgent:hover { filter: brightness(1.06); }
+
+/* Public-demo banner and guided tour */
+.demo-banner { background: var(--tint-needs); color: var(--fg); border: 1.5px solid color-mix(in srgb, var(--accent) 25%, var(--line)); }
+.tour {
+  bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 10px);
+  opacity: 1; transform: translateY(0);
+  transition: opacity 220ms var(--ease-out), transform 260ms var(--ease-out);
+  @starting-style { opacity: 0; transform: translateY(12px); }
+}
+.tour-bar { transition: transform 300ms var(--ease-out); }
+.dot { width: 10px; height: 10px; border-radius: 99px; background: var(--muted); }
+.dot--on { background: var(--yes); box-shadow: 0 0 0 4px color-mix(in srgb, var(--yes) 25%, transparent); }
+.dot--busy { background: var(--focus); }
+
+/* ───────────── Overlays: enter with @starting-style, exit faster ───────────── */
+.overlay {
+  opacity: 1;
+  transform: scale(1);
+  transition: opacity 220ms var(--ease-out), transform 260ms var(--ease-out);
+  @starting-style { opacity: 0; transform: scale(0.96); }
+}
+.sheet {
+  transform: translateY(0);
+  transition: transform 380ms var(--ease-drawer);
+  @starting-style { transform: translateY(100%); }
+}
+.fade-in {
+  opacity: 1;
+  transition: opacity 200ms var(--ease-out);
+  @starting-style { opacity: 0; }
+}
+
+/* Slow, low-contrast breathing: about one change every 2 s, far below the 3-flashes-a-second
+   seizure threshold (WCAG 2.3.1). Removed entirely under reduced motion. */
+.alarm-pulse { animation: alarm 2s ease-in-out infinite; }
+@keyframes alarm { 50% { background-color: color-mix(in srgb, var(--urgent) 82%, #000); } }
+
+/* Recognised sign: settles in from 96% once; the confidence bar fills to its value. */
+.sign-in { animation: sign-in 240ms var(--ease-out) both; }
+@keyframes sign-in { from { opacity: 0; transform: scale(0.96); } }
+.confidence-fill { transform: scaleX(var(--to, 0)); animation: fill 320ms var(--ease-out) both; }
+@keyframes fill { from { transform: scaleX(0); } }
+
+/* Speak button nudges once after a sign is understood. Never loops. */
+.nudge-once { animation: nudge 360ms var(--ease-out) 1; }
+@keyframes nudge { 40% { transform: scale(1.04); } }
+
+/* Scanning / glove highlight must be unmistakable from across a room. */
+:root[data-scanning='true'] [data-scan]:focus,
+:root[data-glove='on'] [data-scan]:focus {
+  outline: 6px solid var(--focus);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 12px color-mix(in srgb, var(--focus) 35%, transparent);
+  z-index: 1;
+}
+
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .key, .tab, .pill, .icon-btn, .overlay, .sheet, .fade-in, .tour { transition: opacity 150ms ease, background-color 150ms ease; transform: none !important; }
+  .tab-icon, .tour-bar { transition: none; }
+  .tab[aria-current='page'] .tab-icon { transform: none; }
+  .alarm-pulse, .sign-in, .nudge-once, .confidence-fill { animation: none; }
+}

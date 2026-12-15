@@ -16,6 +16,12 @@ import { Key } from './Key';
  * optional local-AI replies are added if they arrive, and never hold anything up.
  */
 export function ListenPanel({ onMore }: { onMore?: (board: 'pain' | 'needs') => void }) {
+  const { settings } = useApp();
+  // Nothing touches the microphone or the speech API until the feature is turned on.
+  return settings.listen ? <ListenBody onMore={onMore} /> : null;
+}
+
+function ListenBody({ onMore }: { onMore?: (board: 'pain' | 'needs') => void }) {
   const { settings, say, learned } = useApp();
   const [question, setQuestion] = useState('');
   const [typed, setTyped] = useState('');
@@ -25,8 +31,6 @@ export function ListenPanel({ onMore }: { onMore?: (board: 'pain' | 'needs') => 
   const ai = useSmartReplies(question, settings.aiSuggestions && aiAvailable === true, settings.lang);
   const langName = LANGS.find((l) => l.id === settings.lang)?.name ?? 'English';
   const note = listenNote(onDevice, langName);
-
-  if (!settings.listen) return null;
 
   const answer = (text: string) => {
     say(text);

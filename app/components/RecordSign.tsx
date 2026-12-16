@@ -7,7 +7,7 @@ import { useTranslator } from '../hooks/useTranslator';
 import { classify, dtw, resample, type Seq } from '../lib/recognizer';
 import { SAMPLES_PER_SIGN, type Sign } from '../lib/profiles';
 import { DemoPad } from './DemoPad';
-import { HandViz } from './HandViz';
+import { Glove3D } from './Glove3D';
 import { Sheet } from './Sheet';
 import { Icon } from './Icon';
 
@@ -68,7 +68,7 @@ export function RecordSign({ sign, onClose }: { sign: Sign; onClose: () => void 
         </p>
         {status !== 'connected' && <p role="alert" className="rounded-xl bg-[var(--tint-feel)] p-3">Connect the glove (or the demo glove) first.</p>}
 
-        <div className="card p-4"><HandViz live={live} /></div>
+        <div className="card p-4"><Glove3D live={live} /></div>
 
         <div className="flex items-center justify-center gap-3" aria-live="polite" aria-label={`${samples.length} of ${target} recorded`}>
           {Array.from({ length: target }, (_, i) => (

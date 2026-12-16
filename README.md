@@ -142,6 +142,12 @@ flowchart LR
 
 The glove only **measures**; all learning happens in the app. A person's signs can be taught, improved and backed up without reflashing, one glove can serve several patients, and recognition improves with app updates.
 
+### 3D glove view
+
+The Translate and Teach screens show a 3D sensor glove that mirrors the live finger bends and wrist turn: a knitted glove with a flex-sensor pocket on each finger, fingertip pads, a ribbed cuff and the electronics pod. It is drawn with [three.js](https://threejs.org/) from a rigged hand model and textures generated in the browser, so nothing is fetched from another site. Bends come from the same calibrated features the recognizer uses and are smoothed by a critically damped spring; the wrist follows the glove's accelerometer, or the palm direction in camera hand mode. The mapping is pure, unit-tested code in [`app/lib/glove3d/`](app/lib/glove3d/).
+
+3D loads only when shown and starts by itself only with WebGL2 on a real GPU and without the system's "reduce motion" setting. It switches back to the 2D sensor bars if frames come too slowly or WebGL fails, and a **2D / 3D** switch lets the person choose (remembered on the device). Face camera mode always uses the bars.
+
 ## Camera input (no glove needed)
 
 The glove is the best input for bedside use, but nobody should have to wait for hardware to start. Open the glove sheet (the pill at the top) and pick one of the camera options. The phone or laptop camera then acts as a **virtual glove**.
@@ -300,6 +306,7 @@ app/
 │   ├── camera.ts           Camera hand/face landmarks → glove frames
 │   ├── gaze.ts             Eye pointing: iris ratio, calibration fit, One Euro, snapping, dwell, blink
 │   ├── tour.ts             Guided demo: steps, navigation, scripted glove / eye / drift data
+│   ├── glove3d/            3D glove: bend/wrist mapping, spring, knit texture, mesh smoothing, scene
 │   └── prediction.ts       Offline word prediction for the keyboard
 ├── hooks/
 │   ├── useGlove.tsx        Web Bluetooth + demo glove, auto-reconnect
@@ -363,6 +370,12 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs all four on eve
 Eye pointing borrows ideas (no code) from [Project Iris](https://github.com/shawnsony07/iris) (MediaPipe iris ratio, least-squares affine calibration, snapping to buttons, a dwell ring) and [OptiKey](https://github.com/OptiKey/OptiKey) (dwell lock-on and re-arm). Smoothing is the [One Euro filter](https://gery.casiez.net/1euro/) (Casiez, Roussel & Vogel, CHI 2012); the eye-aspect-ratio blink fallback is from Soukupová & Čech (2016).
 
 Prior work that shaped this project: [SignSpeak](https://arxiv.org/html/2407.12020v2) (open flex-glove dataset and time-series models), [Cboard](https://www.cboard.io/) and [AsTeRICS Grid](https://github.com/asterics/AsTeRICS-Grid) (open-source AAC), and the [Deaf community's critique](https://www.kqed.org/futureofyou/165394/invention-translates-sign-language-into-speech-some-in-deaf-community-unimpressed) of sign gloves built without their input. That critique is why GestureTalk is built around what each user can do, rather than a fixed language.
+
+### Third-party assets
+
+- **3D hand model:** the "generic-hand" glTF from [WebXR Input Profiles](https://github.com/immersive-web/webxr-input-profiles) (npm `@webxr-input-profiles/assets` 1.0.20), MIT licence, © 2019 Amazon. Copied unmodified to [`public/models/glove/`](public/models/glove/) with its licence; it is re-dressed as a glove at runtime.
+- **three.js** (MIT) for rendering, including its `RoomEnvironment` studio lighting, `GLTFLoader` and `RoundedBoxGeometry`.
+- The knit textures are generated in code ([`app/lib/glove3d/knit.ts`](app/lib/glove3d/knit.ts)); there are no image files.
 
 ## License
 

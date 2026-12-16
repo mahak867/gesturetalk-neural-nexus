@@ -34,6 +34,10 @@ interface TranslatorState {
   setCapture: (fn: ((seg: Seq) => void) | null) => void;
   /** Per-sign daily closeness log for the active person (ability drift). */
   signLog: SignLog;
+  /** Show a sample log instead of the real one (guided demo; never stored). null = real log. */
+  setSampleLog: (log: SignLog | null) => void;
+  /** True while a sample log is shown. */
+  sampleLog: boolean;
 }
 
 const Ctx = createContext<TranslatorState | null>(null);
@@ -44,7 +48,8 @@ const isLogs = (v: unknown): v is Record<string, SignLog> => !!v && typeof v ===
 
 export function TranslatorProvider({ children }: { children: ReactNode }) {
   const { settings, say, setMessage, alarm, dismissAlarm } = useApp();
-  const { active, addSample } = useProfiles();
+  const { active, addSample, profiles, ready: profilesReady } = useProfiles();
+  const [sampleOverride, setSampleLog] = useState<SignLog | null>(null);
   const { buzz, status, subscribe } = useGlove();
   const [tokens, setTokens] = useState<Token[]>([]);
   const [last, setLast] = useState<Recognition | null>(null);
@@ -71,6 +76,14 @@ export function TranslatorProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- derived cleanup when signs change
     setLogs((l) => (l[activeId] ? { ...l, [activeId]: pruneLog(l[activeId], signIds.split('|')) } : l));
   }, [activeId, signIds]);
+  // Forget the logs of deleted people.
+  const profileIds = useMemo(() => profiles.map((p) => p.id).join('|'), [profiles]);
+  useEffect(() => {
+    if (!profilesReady || !logsReady || !profileIds) return;
+    const keep = new Set(profileIds.split('|'));
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- derived cleanup when people are removed
+    setLogs((l) => (Object.keys(l).every((id) => keep.has(id)) ? l : Object.fromEntries(Object.entries(l).filter(([id]) => keep.has(id)))));
+  }, [profileIds, profilesReady, logsReady]);
   useEffect(() => {
     tokensRef.current = tokens;
     setMessage(sentenceText(tokens));
@@ -180,8 +193,8 @@ export function TranslatorProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<TranslatorState>(
-    () => ({ tokens, sentence: sentenceText(tokens), last, live, setPaused, undo, clear, speakSentence, setCapture, signLog: (active && logs[active.id]) || {} }),
-    [tokens, last, live, undo, clear, speakSentence, setCapture, active, logs],
+    () => ({ tokens, sentence: sentenceText(tokens), last, live, setPaused, undo, clear, speakSentence, setCapture, signLog: sampleOverride ?? ((active && logs[active.id]) || {}), setSampleLog, sampleLog: !!sampleOverride }),
+    [tokens, last, live, undo, clear, speakSentence, setCapture, active, logs, sampleOverride],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

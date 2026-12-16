@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { AppProvider, useApp } from './hooks/useApp';
 import { GloveProvider } from './hooks/useGlove';
@@ -19,6 +19,7 @@ import { Tour } from './components/Tour';
 import { GazeLayer } from './components/GazeLayer';
 import { pick, QUICK } from './lib/vocab';
 import { load, save } from './lib/storage';
+import { wantsTour } from './lib/tour';
 
 /** Set NEXT_PUBLIC_DEMO_MODE=1 on a public deploy to show the simulator banner and offer the tour. */
 const DEMO_MODE = process.env.NEXT_PUBLIC_DEMO_MODE === '1';
@@ -43,19 +44,22 @@ function Shell() {
   const [tourDone, setTourDone] = useState(true);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- read device storage after hydration
+    /* eslint-disable react-hooks/set-state-in-effect -- read device storage and the link after hydration */
     setTourDone(load(TOUR_KEY, false));
+    // ?tour=1 opens the guided demo straight away, e.g. on a projector for judges.
+    if (wantsTour(window.location.search)) setTouring(true);
+    /* eslint-enable react-hooks/set-state-in-effect */
   }, []);
 
   const startTour = () => {
     setTab('translate');
     setTouring(true);
   };
-  const endTour = () => {
+  const endTour = useCallback(() => {
     setTouring(false);
     setTourDone(true);
     save(TOUR_KEY, true);
-  };
+  }, []);
   const callHelp = () => say(QUICK.help.text[settings.lang], { urgent: true });
   useScanner(settings.scanning, settings.scanMs);
 
@@ -71,7 +75,7 @@ function Shell() {
   return (
     <div
       className={`mx-auto flex min-h-dvh max-w-5xl flex-col gap-3 px-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:px-5 ${
-        touring ? 'pb-[calc(var(--nav-h)+env(safe-area-inset-bottom)+8.5rem)]' : 'pb-[calc(var(--nav-h)+env(safe-area-inset-bottom)+1rem)]'
+        touring ? 'pb-[calc(var(--nav-h)+env(safe-area-inset-bottom)+min(52dvh,30rem)+1.5rem)]' : 'pb-[calc(var(--nav-h)+env(safe-area-inset-bottom)+1rem)]'
       }`}
     >
       {DEMO_MODE && (
@@ -82,7 +86,7 @@ function Shell() {
           </span>
           {!touring && (
             <button type="button" className="font-bold underline underline-offset-2" onClick={startTour}>
-              {tourDone ? 'Replay the 60-second tour' : 'Take the 60-second tour'}
+              {tourDone ? 'Replay the 3-minute guided demo' : 'Take the 3-minute guided demo'}
             </button>
           )}
         </aside>
@@ -142,7 +146,7 @@ function Shell() {
         </div>
       </nav>
 
-      {touring && <Tour tab={tab} setTab={setTab} onClose={endTour} />}
+      {touring && <Tour setTab={setTab} onClose={endTour} />}
       {showPartner && <PartnerView onClose={() => setShowPartner(false)} />}
       <AlarmOverlay />
       <GazeLayer />

@@ -12,6 +12,8 @@ import {
   applyGazeModel, BlinkSelect, calibrationQuality, calibrationTargets, Dwell, fitGazeModel, isGazeModel,
   medianFeatures, OneEuro2D, snapTarget, type GazeModel, type P2, type Target,
 } from '../lib/gaze';
+import type { FaceObservation } from '../lib/cameraSource';
+import type { GazeSelect } from '../lib/settings';
 import { load, save } from '../lib/storage';
 import { Icon } from './Icon';
 
@@ -89,9 +91,24 @@ const RING = 64;
 const R = (RING - 8) / 2;
 const CIRC = 2 * Math.PI * R;
 
-function GazePointer({ model, onRecalibrate, onStop }: { model: GazeModel; onRecalibrate: () => void; onStop: () => void }) {
+/**
+ * The eye pointer. Reads face observations from the camera, or from `source` when given
+ * (the guided demo feeds scripted eye readings through the same smoothing, snapping,
+ * dwell and blink logic, and the caller shows its own status). `select` overrides the
+ * dwell / blink setting.
+ */
+export function GazePointer({ model, onRecalibrate, onStop, source, select }: {
+  model: GazeModel;
+  onRecalibrate?: () => void;
+  onStop?: () => void;
+  source?: (fn: (o: FaceObservation) => void) => () => void;
+  select?: GazeSelect;
+}) {
   const { settings } = useApp();
-  const { subscribeFace } = useGlove();
+  const { subscribeFace: cameraFace } = useGlove();
+  const subscribeFace = source ?? cameraFace;
+  const selectRef = useRef(select);
+  useEffect(() => { selectRef.current = select; }, [select]);
   const cursor = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLDivElement>(null);
   const ring = useRef<SVGSVGElement>(null);
@@ -149,6 +166,7 @@ function GazePointer({ model, onRecalibrate, onStop }: { model: GazeModel; onRec
 
     const unsubscribe = subscribeFace((o) => {
       const c = cfg.current;
+      const mode = selectRef.current ?? c.gazeSelect;
       dwell.dwellMs = c.gazeDwellMs;
       blink.minMs = c.gazeBlinkMs;
       if (o.t - targetsAt > 300) {
@@ -178,14 +196,14 @@ function GazePointer({ model, onRecalibrate, onStop }: { model: GazeModel; onRec
         current = t ? targets.find((h) => h.t.id === t.id) ?? null : null;
       }
       let progress = 0;
-      if (c.gazeSelect !== 'blink') {
+      if (mode !== 'blink') {
         // Emergency buttons need a longer look, so a wandering gaze doesn't raise the alarm.
         const urgent = !!current?.el.matches('.key--urgent, .pill--urgent');
         const d = dwell.update(b.closed ? null : current?.t.id ?? null, o.t, c.gazeDwellMs * (urgent ? 1.5 : 1));
         progress = d.progress;
         if (d.fire && current) { choose(current); progress = 0; }
       }
-      if (b.fire && c.gazeSelect !== 'dwell' && current) choose(current);
+      if (b.fire && mode !== 'dwell' && current) choose(current);
       draw(current, progress);
     });
     return unsubscribe;
@@ -210,18 +228,18 @@ function GazePointer({ model, onRecalibrate, onStop }: { model: GazeModel; onRec
           transform={`rotate(-90 ${RING / 2} ${RING / 2})`}
         />
       </svg>
-      <div className="fixed bottom-[calc(var(--nav-h)+env(safe-area-inset-bottom)+0.5rem)] left-1/2 z-[62] flex -translate-x-1/2 items-center gap-1 rounded-full border-[1.5px] border-[var(--line)] bg-[var(--surface)] p-1 pl-3 text-[0.85em] shadow-[var(--shadow-lg)]">
+      {!source && <div className="fixed bottom-[calc(var(--nav-h)+env(safe-area-inset-bottom)+0.5rem)] left-1/2 z-[62] flex -translate-x-1/2 items-center gap-1 rounded-full border-[1.5px] border-[var(--line)] bg-[var(--surface)] p-1 pl-3 text-[0.85em] shadow-[var(--shadow-lg)]">
         <Icon name="eye" className={seen ? 'text-[var(--accent)]' : 'text-[var(--urgent)]'} />
         <span role="status" className="px-1 font-semibold">
           {seen
-            ? settings.gazeSelect === 'blink'
+            ? (select ?? settings.gazeSelect) === 'blink'
               ? hi ? 'देखें, फिर लंबी पलक झपकाएँ' : 'Look, then a long blink'
               : hi ? 'चुनने के लिए देखते रहें' : 'Look to choose'
             : hi ? 'आँखें नहीं दिख रहीं' : 'Can’t see your eyes'}
         </span>
-        <button type="button" className="pill py-1.5" onClick={onRecalibrate}>{hi ? 'फिर से सेट करें' : 'Recalibrate'}</button>
-        <button type="button" className="pill py-1.5" onClick={onStop} aria-label="Stop look to choose"><Icon name="x" /></button>
-      </div>
+        {onRecalibrate && <button type="button" className="pill py-1.5" onClick={onRecalibrate}>{hi ? 'फिर से सेट करें' : 'Recalibrate'}</button>}
+        {onStop && <button type="button" className="pill py-1.5" onClick={onStop} aria-label="Stop look to choose"><Icon name="x" /></button>}
+      </div>}
     </div>
   );
 }

@@ -27,7 +27,7 @@ export function SignsView() {
   const [recording, setRecording] = useState<Sign | null>(null);
   const [adding, setAdding] = useState(false);
   const [calibrating, setCalibrating] = useState(false);
-  const { signLog } = useTranslator();
+  const { signLog, sampleLog } = useTranslator();
   const [today] = useState(() => dayKey(Date.now()));
 
   const signs = useMemo(() => active?.signs ?? [], [active]);
@@ -56,6 +56,11 @@ export function SignsView() {
             {signs.length} signs · {active.calibrated ? 'glove calibrated' : 'glove not calibrated yet'}
             {overall != null && ` · self-test ${overall}%`}
           </p>
+          {sampleLog && (
+            <p className="mt-1 inline-block rounded-full bg-[var(--tint-feel)] px-2.5 py-0.5 text-[0.78em] font-bold">
+              Drift charts show sample data from the guided demo
+            </p>
+          )}
         </div>
         <div className="grid grid-cols-2 gap-2 sm:contents">
         <button type="button" className={`key px-4 py-3 ${active.calibrated ? '' : 'key--accent'}`} onClick={() => setCalibrating(true)}>
@@ -82,7 +87,7 @@ export function SignsView() {
             const acc = r && r.total ? Math.round((100 * r.correct) / r.total) : null;
             const worst = r && Object.entries(r.confusedWith).sort((a, b) => b[1] - a[1])[0];
             return (
-              <li key={s.id} className={`card grid gap-2 p-3 ${s.urgent ? 'border-[var(--urgent)]' : ''}`}>
+              <li key={s.id} data-sign={s.output} className={`card grid gap-2 p-3 ${s.urgent ? 'border-[var(--urgent)]' : ''}`}>
                 <div className="flex items-start gap-2">
                   <div className="min-w-0 flex-1">
                     <p className="text-[1.1em] font-bold break-words">{s.output}</p>
@@ -92,7 +97,7 @@ export function SignsView() {
                   </div>
                   <Quality acc={acc} samples={s.samples.length} />
                 </div>
-                <Drift days={signLog[s.id] ?? []} today={today} onPractice={() => setRecording(s)} />
+                <Drift days={signLog[s.id] ?? []} today={today} big={sampleLog} onPractice={() => setRecording(s)} />
                 {worst && acc != null && acc < 100 && (
                   <p className="rounded-lg bg-[var(--tint-feel)] px-2 py-1 text-[0.8em]">
                     Sometimes read as {worst[0] === '(not recognised)' ? 'nothing' : `“${nameOf(worst[0])}”`} — add practice or make it more distinct.
@@ -131,7 +136,7 @@ export function SignsView() {
  * the taught examples (taller = further away, nearer to being refused), and a nudge to
  * practise again when the sign is getting harder to make.
  */
-function Drift({ days, today, onPractice }: { days: DayStat[]; today: string; onPractice: () => void }) {
+function Drift({ days, today, big, onPractice }: { days: DayStat[]; today: string; big?: boolean; onPractice: () => void }) {
   const trend = signTrend(days);
   if (!days.length) return null;
   const series = dailySeries(days, today, 14);
@@ -143,7 +148,7 @@ function Drift({ days, today, onPractice }: { days: DayStat[]; today: string; on
   return (
     <div className="grid gap-1.5">
       <div className="flex items-end gap-2">
-        <svg viewBox="0 0 70 20" className="h-5 w-[70px] shrink-0" role="img" aria-label={`Last 14 days: ${label}`}>
+        <svg viewBox="0 0 70 20" className={`shrink-0 ${big ? 'h-14 w-[196px]' : 'h-5 w-[70px]'}`} role="img" aria-label={`Last 14 days: ${label}`}>
           <line x1="0" y1="10" x2="70" y2="10" stroke="var(--line)" strokeDasharray="2 2" />
           {series.map((v, i) =>
             v == null ? null : (

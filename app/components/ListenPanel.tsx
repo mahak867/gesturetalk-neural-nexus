@@ -10,6 +10,13 @@ import { LANGS, pick } from '../lib/vocab';
 import { Icon } from './Icon';
 import { Key } from './Key';
 
+const ASK_EVENT = 'gt:carer-ask';
+
+/** Put a typed carer question into the panel, as if typed and sent (the guided demo uses this). */
+export function askCarer(text: string) {
+  window.dispatchEvent(new CustomEvent<string>(ASK_EVENT, { detail: text }));
+}
+
 /**
  * "Carer asks": the carer says (or types) a question, the patient gets three big
  * answers to pick with one tap, glance, blink or sign. Offline replies appear at once;
@@ -31,6 +38,26 @@ function ListenBody({ onMore }: { onMore?: (board: 'pain' | 'needs') => void }) 
   const ai = useSmartReplies(question, settings.aiSuggestions && aiAvailable === true, settings.lang);
   const langName = LANGS.find((l) => l.id === settings.lang)?.name ?? 'English';
   const note = listenNote(onDevice, langName);
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const ask = (e: Event) => {
+      const text = (e as CustomEvent<string>).detail;
+      if (typeof text !== 'string' || !text.trim()) return;
+      // Show it in the box for a moment, then send it, so the audience sees what was typed.
+      setTyped(text);
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        setQuestion(text.trim());
+        setTyped('');
+      }, 700);
+    };
+    window.addEventListener(ASK_EVENT, ask);
+    return () => {
+      window.removeEventListener(ASK_EVENT, ask);
+      clearTimeout(timer);
+    };
+  }, []);
 
   const answer = (text: string) => {
     say(text);

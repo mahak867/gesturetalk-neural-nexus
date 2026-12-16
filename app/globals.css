@@ -187,6 +187,8 @@ button, a, [role='button'] {
   @starting-style { opacity: 0; transform: translateY(12px); }
 }
 .tour-bar { transition: transform 300ms var(--ease-out); }
+/* The guided demo marks the button it is about to press, so the audience can follow. */
+.tour-pick { outline: 5px solid var(--focus); outline-offset: 3px; box-shadow: 0 0 0 12px color-mix(in srgb, var(--focus) 28%, transparent); }
 .dot { width: 10px; height: 10px; border-radius: 99px; background: var(--muted); }
 .dot--on { background: var(--yes); box-shadow: 0 0 0 4px color-mix(in srgb, var(--yes) 25%, transparent); }
 .dot--busy { background: var(--focus); }

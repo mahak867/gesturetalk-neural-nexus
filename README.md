@@ -7,7 +7,7 @@
 **For people who have lost their voice to ALS/MND, stroke, cerebral palsy, a tracheostomy or a ventilator.**
 No sign language needed. Teach the glove a movement you *can* make, and it says the words you choose.
 
-[![Tests](https://img.shields.io/badge/tests-54%20unit%20%2B%2031%20e2e-17803d?style=flat-square)](#testing)
+[![Tests](https://img.shields.io/badge/tests-150%20unit%20%2B%2080%20e2e-17803d?style=flat-square)](#testing)
 [![Demo glove](https://img.shields.io/badge/demo%20glove-results%20in%20README-2457c5?style=flat-square)](#performance)
 [![Hardware](https://img.shields.io/badge/glove-~%E2%82%B94%2C000%20open%20hardware-c2321f?style=flat-square)](hardware/glove/README.md)
 [![Offline](https://img.shields.io/badge/works-offline-555?style=flat-square)](#privacy-and-safety)
@@ -25,6 +25,7 @@ No sign language needed. Teach the glove a movement you *can* make, and it says 
 
 ## Contents
 
+- [Guided demo (3 minutes, no hardware)](#guided-demo-3-minutes-no-hardware)
 - [The problem](#the-problem)
 - [What GestureTalk does](#what-gesturetalk-does)
 - [How it compares](#how-it-compares)
@@ -45,6 +46,25 @@ No sign language needed. Teach the glove a movement you *can* make, and it says 
 - [Acknowledgements](#acknowledgements)
 
 ---
+
+## Guided demo (3 minutes, no hardware)
+
+Open the app with **`?tour=1`** (for example `http://localhost:3000/?tour=1`), or tap **Guided tour** on the first screen. A caption panel walks through eight steps; the presenter moves with **Next / Back**, the arrow keys or a clicker's Page Up / Page Down, and **Esc** ends it. It is made for a projector: no camera, microphone, glove or network is needed, and the tour never asks for camera or microphone permission.
+
+| Step | What the audience sees | What is simulated |
+|---|---|---|
+| 1. Who it's for | Why picture boards, eye-gaze devices and sign gloves fail ICU, ALS and stroke patients. The demo glove connects and a demo patient is loaded. | The demo glove (sensor noise and tremor) and its calibration |
+| 2. Teach a sign | "I need water" is taught with **3 tries** on the Signs screen; the leave-one-out self-test score is shown. | The demo glove performs a pointing hand |
+| 3. Recognise or refuse | The sign is recognised and spoken, "Yes" is recognised, and a movement halfway between the two is **refused**, naming the closest sign. | The demo glove's movements |
+| 4. Look to choose | An eye pointer glides to a big phrase button and the dwell ring fills to choose it; then a normal 0.2 s blink is ignored and a deliberate 0.8 s blink chooses another button. | Eye readings: a 9-dot calibration is fitted with the app's real least-squares model from synthetic iris and head-pose readings, which then drive the real One Euro filter, button snapping, dwell and blink logic |
+| 5. Carer asks | "Are you in pain?" is typed, three replies appear, one is picked and spoken; then the same in Tamil. | The questions are typed by the tour (the microphone stays off) |
+| 6. Tamil and Hindi | The Needs board in தமிழ் and हिन्दी; a phrase is spoken in each, with the voice the device has (or a note that it has none). | Nothing |
+| 7. Ability drift | Signs screen with a 14-day chart: "I need water" drifts towards its refuse limit, gets *Getting harder to make* and a **Re-record** button; "Yes" stays steady. | **Sample data** (seeded, labelled on screen), not a patient's log |
+| 8. Privacy and offline | What ran where, and that the camera and microphone stayed off. | Nothing |
+
+Everything after the input is the real app: the segmenter, DTW recognizer and self-test, the gaze model and selection logic, the offline reply engine, the boards and the drift trend. The tour uses its own temporary "Demo patient (tour)" profile and temporary settings (language, Carer asks) that are never saved, and puts the previous person, language and glove back when it ends. Phrases it speaks are kept in History like any other. Step text and the scripted generators are in [`app/lib/tour.ts`](app/lib/tour.ts) (unit-tested); the player is [`app/components/Tour.tsx`](app/components/Tour.tsx).
+
+The camera itself (hand shapes, face and eye pointing) is not part of the tour; it needs a real face or hand in front of a camera and is best shown live.
 
 ## The problem
 
@@ -250,7 +270,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000, then tap **Guided tour** for a one-minute walk-through, or do it yourself:
+Open http://localhost:3000, then tap **Guided tour** (or open http://localhost:3000/?tour=1) for the [3-minute guided demo](#guided-demo-3-minutes-no-hardware), or do it yourself:
 
 1. Tap **Connect glove → Try the demo glove**. (Use Chrome or Edge for a real glove: they support Web Bluetooth.)
 2. Go to **Signs → Calibrate glove**, then **Teach a sign**. Use the demo hand-shape buttons to perform signs.
@@ -260,7 +280,7 @@ Optional: local AI sentence suggestions on the keyboard need [Ollama](https://ol
 
 ### Public demo deploy
 
-The app needs no keys or database, so a demo deploy is a plain Next.js deploy (Vercel works as is). Set `NEXT_PUBLIC_DEMO_MODE=1` to show a banner that says the glove is simulated and to offer the guided tour from every visit. Leave `OLLAMA_URL` unset there; AI suggestions switch themselves off.
+The app needs no keys or database, so a demo deploy is a plain Next.js deploy (Vercel works as is). Set `NEXT_PUBLIC_DEMO_MODE=1` to show a banner that says the glove is simulated and to offer the guided demo from every visit. Leave `OLLAMA_URL` unset there; AI suggestions switch themselves off.
 
 ## Project structure
 
@@ -279,7 +299,7 @@ app/
 │   ├── drift.ts            Ability drift: per-sign daily closeness log and trend
 │   ├── camera.ts           Camera hand/face landmarks → glove frames
 │   ├── gaze.ts             Eye pointing: iris ratio, calibration fit, One Euro, snapping, dwell, blink
-│   ├── tour.ts             Guided-tour steps, derived from app state
+│   ├── tour.ts             Guided demo: steps, navigation, scripted glove / eye / drift data
 │   └── prediction.ts       Offline word prediction for the keyboard
 ├── hooks/
 │   ├── useGlove.tsx        Web Bluetooth + demo glove, auto-reconnect
@@ -312,10 +332,10 @@ npm run benchmark
 
 | Suite | What it proves |
 |---|---|
-| **54 unit tests** (Vitest) | Segmentation (one segment per sign, silence at rest), few-shot recognition of every taught sign, thumb up vs down by orientation, rejection of untaught signs (and naming the nearest sign so the screen can explain the refusal), leave-one-out accuracy, guided-tour progress, AI-suggestion availability detection, sentence and action logic, learn-from-use rules, calibration with paralysed or broken fingers, profile validation for imported files, word prediction (including Hindi) |
+| **150 unit tests** (Vitest) | Segmentation (one segment per sign, silence at rest), few-shot recognition of every taught sign, thumb up vs down by orientation, rejection of untaught signs (and naming the nearest sign so the screen can explain the refusal), leave-one-out accuracy, the guided demo (step navigation, scripted signs recognised or refused by the real recognizer, simulated gaze calibration, dwell and blink, carer replies, sample drift), eye pointing, carer replies in three languages, ability drift, voice choice, AI-suggestion availability detection, sentence and action logic, learn-from-use rules, calibration with paralysed or broken fingers, profile validation for imported files, word prediction (including Hindi) |
 | **Firmware host tests** (g++) | Frame packing, sensor unit conversions, battery %, `BUZZ` command parsing, sensor-fault detection. The full sketch is also compiled with `-Wall -Werror` against stand-in Arduino/BLE headers |
 | **Firmware ↔ app compatibility** | Byte sequences produced by the firmware's own C++ packing code must decode identically in the app's TypeScript, and re-encode byte-for-byte |
-| **31 end-to-end checks** (Chromium) | The real app with the demo glove: guided tour → calibrate → teach 5 signs → translate → reject an unknown sign → emergency alarm and acknowledge → Help in one tap from all five screens, none wider than the phone → history → hands-free board navigation → axe accessibility scan (WCAG 2 A/AA, no serious or critical issues), with zero console errors |
+| **80 end-to-end checks** (Chromium) | The guided demo (`?tour=1`) walked end to end in a fresh browser: all 8 steps play, Back / arrow keys / Esc work, no camera or microphone request, settings and person restored. Then the real app with the demo glove: calibrate → teach 5 signs → translate → reject an unknown sign → emergency alarm and acknowledge → Help in one tap from all five screens, none wider than the phone → history → hands-free board navigation → axe accessibility scan (WCAG 2 A/AA, no serious or critical issues), with zero console errors |
 
 CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs all four on every push: type-check, lint, unit tests, build, firmware tests (including a check that the reference vectors are up to date), and the end-to-end run.
 

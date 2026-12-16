@@ -15,6 +15,11 @@ export interface HistoryItem {
 interface AppState {
   settings: Settings;
   setSettings: (patch: Partial<Settings>) => void;
+  /**
+   * Temporary settings laid over the saved ones and never stored (the guided demo uses
+   * this to switch language or show Carer asks). null removes the overlay.
+   */
+  setTourSettings: (patch: Partial<Settings> | null) => void;
   message: string;
   setMessage: (m: string | ((m: string) => string)) => void;
   history: HistoryItem[];
@@ -39,7 +44,9 @@ const isLearned = (v: unknown): v is Learned =>
   !!v && typeof v === 'object' && Object.values(v).every((n) => typeof n === 'number');
 
 export function AppProvider({ children }: { children: ReactNode }) {
-  const [settings, setSettingsState] = useState<Settings>(DEFAULT_SETTINGS);
+  const [stored, setSettingsState] = useState<Settings>(DEFAULT_SETTINGS);
+  const [overlay, setTourSettings] = useState<Partial<Settings> | null>(null);
+  const settings = useMemo(() => (overlay ? normalizeSettings({ ...stored, ...overlay }) : stored), [stored, overlay]);
   const [message, setMessage] = useState('');
   const [history, setHistory] = useState<HistoryItem[]>([]);
   const [learned, setLearned] = useState<Learned>({});
@@ -58,7 +65,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     /* eslint-enable react-hooks/set-state-in-effect */
   }, []);
 
-  useEffect(() => { if (ready) save(K.settings, settings); }, [settings, ready]);
+  useEffect(() => { if (ready) save(K.settings, stored); }, [stored, ready]);
   useEffect(() => { if (ready) save(K.history, history); }, [history, ready]);
   useEffect(() => { if (ready) save(K.learned, learned); }, [learned, ready]);
 
@@ -100,7 +107,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<AppState>(
     () => ({
-      settings, setSettings, message, setMessage, history,
+      settings, setSettings, setTourSettings, message, setMessage, history,
       clearHistory: () => setHistory([]),
       learned, say, alarm, dismissAlarm, allowActivation,
     }),

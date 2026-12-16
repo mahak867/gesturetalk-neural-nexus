@@ -1,6 +1,7 @@
 // End-to-end test of the real app in Chromium, driven by the built-in demo glove.
 //   npm run build && npm start &   then   npm run e2e   (E2E_URL defaults to http://localhost:3000)
-// Covers: guided tour → demo glove → calibrate → teach signs → translate → reject unknown →
+// Covers: the 8-step guided demo (?tour=1) end to end, with no camera or microphone request →
+// demo glove → calibrate → teach signs → translate → reject unknown →
 // emergency alarm → Help from every screen → hands-free board navigation → accessibility
 // (axe, WCAG 2 A/AA, serious and critical issues) with zero console errors.
 // CommonJS on purpose: resolves a globally installed Playwright as well as a local one.
@@ -23,9 +24,9 @@ const check = (ok, msg) => { console.log(`${ok ? '✓' : '✗'} ${msg}`); if (!o
   const perform = async (shape, wait = 2100) => { await btn(`Perform ${shape}`).click(); await page.waitForTimeout(wait); };
   const lastStatus = () => page.locator('[role=status]').first().innerText().catch(() => '');
 
-  const axe = async (where) => {
-    await page.waitForTimeout(400); // let the 200 ms screen fade finish, or colours are measured half-faded
-    const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+  const axe = async (where, p = page) => {
+    await p.waitForTimeout(400); // let the 200 ms screen fade finish, or colours are measured half-faded
+    const r = await new AxeBuilder({ page: p }).withTags(['wcag2a', 'wcag2aa']).analyze();
     const bad = r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
     check(bad.length === 0, `accessibility (${where})${bad.length ? ': ' + bad.map((v) => `${v.id} ×${v.nodes.length}`).join(', ') : ''}`);
     for (const v of bad) for (const n of v.nodes) console.log(`    ${v.id}: ${n.target.join(' ')} — ${n.failureSummary.replace(/\s+/g, ' ')}`);
@@ -43,18 +44,12 @@ const check = (ok, msg) => { console.log(`${ok ? '✓' : '✗'} ${msg}`); if (!o
     check(r.sw <= r.w, `no sideways overflow on ${where}${r.sw > r.w ? `: ${r.sw}px > ${r.w}px; ${r.wide.join(', ')}` : ''}`);
   };
 
+  await walkGuidedDemo(browser, axe);
+
   await page.goto(URL);
   await axe('first screen');
-
-  // Guided tour: starts from the first screen and moves on by itself as the app state changes.
-  await btn('Guided tour').click();
-  const tour = page.getByRole('region', { name: 'Guided tour' });
-  check(await tour.getByText('Step 1 of 5').isVisible(), 'guided tour opens at step 1');
-  await tour.getByRole('button', { name: 'Use demo glove' }).click();
-  await tour.getByText('Step 2 of 5').waitFor({ timeout: 3000 });
-  check(true, 'tour advances when the demo glove connects');
-  await tour.getByRole('button', { name: 'End tour' }).click();
-  check((await tour.count()) === 0, 'tour can be ended');
+  check(await btn('Guided tour').isVisible(), 'the guided demo can be started from the first screen');
+  await btn('Use demo glove').first().click();
   check(await page.getByText('Demo glove').first().isVisible(), 'demo glove connects');
 
   await btn('Go to Signs').click();
@@ -129,3 +124,100 @@ const check = (ok, msg) => { console.log(`${ok ? '✓' : '✗'} ${msg}`); if (!o
   console.error(e);
   process.exit(1);
 });
+
+// The guided judge demo, in its own fresh browser context: every step plays to the end,
+// Back / Next / arrow keys / Esc work, nothing asks for the camera or microphone, and
+// ending the tour puts the person, glove and language back as they were.
+async function walkGuidedDemo(browser, axeFor) {
+  const ctx = await browser.newContext({ ...devices['Pixel 7'] });
+  await ctx.addInitScript(() => {
+    window.__mediaAsks = 0;
+    const md = navigator.mediaDevices;
+    if (md) md.getUserMedia = () => { window.__mediaAsks++; return Promise.reject(new DOMException('blocked in test', 'NotAllowedError')); };
+    for (const k of ['SpeechRecognition', 'webkitSpeechRecognition']) {
+      const C = window[k];
+      if (C && C.prototype) { const start = C.prototype.start; C.prototype.start = function () { window.__mediaAsks++; return start.call(this); }; }
+    }
+  });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  const tour = page.getByRole('region', { name: 'Guided tour' });
+  const log = () => tour.getByRole('status', { name: 'What the demo did' }).innerText();
+  const said = async () => JSON.parse(await page.evaluate(() => localStorage.getItem('gt.history') || '[]')).map((h) => h.text);
+  const played = async (n, id) => {
+    await page.locator(`section[data-step="${id}"] [data-state="done"]`).waitFor({ timeout: 45000 });
+    check(await tour.getByText(`Step ${n} of 8`).isVisible(), `guided demo step ${n} (${id}) plays to the end`);
+    const text = await log();
+    check(!text.includes('stopped early'), `step ${id} ran without stopping early${text.includes('stopped early') ? ': ' + text : ''}`);
+    return text;
+  };
+  const next = () => tour.getByRole('button', { name: 'Next' }).click();
+
+  await page.goto(URL + '/?tour=1');
+  await tour.waitFor({ timeout: 10000 });
+  let text = await played(1, 'why');
+  check(text.includes('Demo glove connected'), 'step 1 connects the demo glove');
+  check(await page.getByRole('button', { name: /^Person: Demo patient/ }).isVisible(), 'step 1 loads the demo patient');
+  check(await tour.getByRole('button', { name: 'Back' }).isDisabled(), 'Back is disabled on the first step');
+  await axeFor('guided demo', page);
+
+  await next();
+  text = await played(2, 'teach');
+  check(text.includes('Try 3 of 3 recorded'), 'step 2 records 3 tries of the new sign');
+  const selfTest = Number((text.match(/recognised \((\d+)%\)/) || [])[1]);
+  check(selfTest >= 66, `step 2 shows the self-test result (${selfTest}%)`);
+
+  await next();
+  text = await played(3, 'recognise');
+  check(text.includes('Point → “I need water”'), 'step 3 recognises the taught sign');
+  check(text.includes('Thumb up → “Yes”'), 'step 3 recognises the pre-taught sign');
+  check(text.includes('In-between movement → refused'), 'step 3 refuses the in-between movement instead of guessing');
+  check((await said()).includes('I need water'), 'step 3 speaks the recognised phrase');
+
+  await next();
+  text = await played(4, 'gaze');
+  check(text.includes('Kept looking for 1 s: “I want water” chosen'), 'step 4 chooses by dwell with the scripted gaze');
+  check(text.includes('normal 0.2 s blink on “Please move me”: ignored'), 'step 4 ignores a normal blink');
+  check(text.includes('0.8 s: “Please move me” chosen'), 'step 4 chooses by a long blink');
+
+  await next();
+  text = await played(5, 'carer');
+  check(text.includes('Carer typed “Are you in pain?” → “Yes, it hurts” · “No, no pain” · “A little”'), 'step 5 gives three replies to an English question');
+  check(text.includes('Carer typed “உங்களுக்கு வலிக்கிறதா?”'), 'step 5 answers a Tamil question');
+  const spoken = await said();
+  check(spoken.includes('A little') && spoken.includes('ஆம், வலிக்கிறது'), 'step 5 speaks the picked replies');
+
+  await next();
+  text = await played(6, 'languages');
+  const spoken6 = await said();
+  check(spoken6.includes('எனக்குத் தண்ணீர் வேண்டும்') && spoken6.includes('मुझे पानी चाहिए'), 'step 6 speaks from the Tamil and Hindi boards');
+  check(await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'बोर्ड' }).isVisible(), 'step 6 switches the app to Hindi');
+
+  await next();
+  await played(7, 'drift');
+  check(await page.getByText('Getting harder to make').first().isVisible(), 'step 7 flags the drifting sign');
+  check(await page.getByRole('button', { name: 'Re-record' }).first().isVisible(), 'step 7 offers Re-record');
+  check(await page.getByText('Drift charts show sample data from the guided demo').isVisible(), 'step 7 labels the chart as sample data');
+
+  await page.keyboard.press('ArrowLeft');
+  await page.locator('section[data-step="languages"]').waitFor({ timeout: 3000 });
+  check(true, 'the left arrow goes back a step');
+  await page.keyboard.press('ArrowRight');
+  await played(7, 'drift');
+
+  await next();
+  text = await played(8, 'privacy');
+  check(text.includes('never turned on'), 'step 8 reports the camera and microphone stayed off');
+  check(await tour.getByRole('button', { name: 'Finish' }).isVisible(), 'the last step offers Finish');
+
+  await page.keyboard.press('Escape');
+  check((await tour.count()) === 0, 'Esc ends the guided demo');
+  check(await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Board' }).isVisible(), 'ending the demo restores English');
+  check(!(await page.getByRole('button', { name: /^Person: Demo patient/ }).count()), 'ending the demo removes the demo patient');
+  const asks = await page.evaluate(() => window.__mediaAsks);
+  check(asks === 0, `the guided demo never asks for the camera or microphone (${asks} requests)`);
+  check(errors.length === 0, `no console errors in the guided demo${errors.length ? ': ' + errors.join(' | ') : ''}`);
+  await ctx.close();
+}

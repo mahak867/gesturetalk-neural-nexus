@@ -7,7 +7,7 @@
 **For people who have lost their voice to ALS/MND, stroke, cerebral palsy, a tracheostomy or a ventilator.**
 No sign language needed. Teach the glove a movement you *can* make, and it says the words you choose.
 
-[![Tests](https://img.shields.io/badge/tests-150%20unit%20%2B%2076%20e2e-17803d?style=flat-square)](#testing)
+[![Tests](https://img.shields.io/badge/tests-150%20unit%20%2B%2077%20e2e-17803d?style=flat-square)](#testing)
 [![Demo glove](https://img.shields.io/badge/demo%20glove-results%20in%20README-2457c5?style=flat-square)](#performance)
 [![Hardware](https://img.shields.io/badge/glove-~%E2%82%B94%2C000%20open%20hardware-c2321f?style=flat-square)](hardware/glove/README.md)
 [![Offline](https://img.shields.io/badge/works-offline-555?style=flat-square)](#privacy-and-safety)
@@ -335,7 +335,7 @@ npm run benchmark
 | **150 unit tests** (Vitest) | Segmentation (one segment per sign, silence at rest), few-shot recognition of every taught sign, thumb up vs down by orientation, rejection of untaught signs (and naming the nearest sign so the screen can explain the refusal), leave-one-out accuracy, the guided demo (step navigation, scripted signs recognised or refused by the real recognizer, simulated gaze calibration, dwell and blink, carer replies, sample drift), eye pointing, carer replies in three languages, ability drift, voice choice, AI-suggestion availability detection, sentence and action logic, learn-from-use rules, calibration with paralysed or broken fingers, profile validation for imported files, word prediction (including Hindi) |
 | **Firmware host tests** (g++) | Frame packing, sensor unit conversions, battery %, `BUZZ` command parsing, sensor-fault detection. The full sketch is also compiled with `-Wall -Werror` against stand-in Arduino/BLE headers |
 | **Firmware ↔ app compatibility** | Byte sequences produced by the firmware's own C++ packing code must decode identically in the app's TypeScript, and re-encode byte-for-byte |
-| **76 end-to-end checks** (Chromium) | The guided demo (`?tour=1`) walked end to end in a fresh browser: all 8 steps play, Back / arrow keys / Esc work, no camera or microphone request, settings and person restored. Then the real app with the demo glove: calibrate → teach 5 signs → translate → reject an unknown sign → emergency alarm and acknowledge → Help in one tap from all five screens, none wider than the phone → history → hands-free board navigation → axe accessibility scan (WCAG 2 A/AA, no serious or critical issues), with zero console errors |
+| **77 end-to-end checks** (Chromium) | The guided demo (`?tour=1`) walked end to end in a fresh browser: all 8 steps play, Back / arrow keys / Esc work, no camera or microphone request, settings and person restored. Then the real app with the demo glove: calibrate → teach 5 signs → translate → reject an unknown sign → emergency alarm and acknowledge → Help in one tap from all five screens, none wider than the phone → history → hands-free board navigation → axe accessibility scan (WCAG 2 A/AA, no serious or critical issues), with zero console errors |
 
 CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs all four on every push: type-check, lint, unit tests, build, firmware tests (including a check that the reference vectors are up to date), and the end-to-end run.
 

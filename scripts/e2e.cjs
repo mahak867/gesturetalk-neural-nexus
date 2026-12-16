@@ -136,11 +136,21 @@ async function walkGuidedDemo(browser, axeFor) {
     if (md) md.getUserMedia = () => { window.__mediaAsks++; return Promise.reject(new DOMException('blocked in test', 'NotAllowedError')); };
     for (const k of ['SpeechRecognition', 'webkitSpeechRecognition']) {
       const C = window[k];
-      if (C && C.prototype) { const start = C.prototype.start; C.prototype.start = function () { window.__mediaAsks++; return start.call(this); }; }
+      if (!C || !C.prototype) continue;
+      C.prototype.start = function () { window.__mediaAsks++; };
+      // Headless Chromium has no speech engines, and its tab crashed in the Carer asks step,
+      // which checks for on-device recognition and speaks Tamil. Answer as a browser without either.
+      if (C.available) C.available = async () => 'unavailable';
+      if (C.install) C.install = async () => false;
+    }
+    if (window.speechSynthesis) {
+      window.__spoken = [];
+      window.speechSynthesis.speak = (u) => { window.__spoken.push(u.text); };
     }
   });
   const page = await ctx.newPage();
   const errors = [];
+  page.on('crash', () => console.log('    the page crashed'));
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   const tour = page.getByRole('region', { name: 'Guided tour' });
@@ -218,6 +228,8 @@ async function walkGuidedDemo(browser, axeFor) {
   check(!(await page.getByRole('button', { name: /^Person: Demo patient/ }).count()), 'ending the demo removes the demo patient');
   const asks = await page.evaluate(() => window.__mediaAsks);
   check(asks === 0, `the guided demo never asks for the camera or microphone (${asks} requests)`);
+  const voiced = await page.evaluate(() => window.__spoken || []);
+  check(voiced.includes('A little') && voiced.includes('मुझे पानी चाहिए'), `the guided demo sends its phrases to the voice (${voiced.length} spoken)`);
   check(errors.length === 0, `no console errors in the guided demo${errors.length ? ': ' + errors.join(' | ') : ''}`);
   await ctx.close();
 }

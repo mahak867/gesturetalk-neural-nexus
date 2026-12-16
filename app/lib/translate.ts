@@ -39,3 +39,14 @@ export function decide(sign: Sign, tokens: Token[]): Decision {
 export function shouldLearn(sign: Sign, confidence: number, enabled: boolean, minConfidence = 0.55): boolean {
   return enabled && sign.action === 'say' && !sign.urgent && confidence >= minConfidence;
 }
+
+/**
+ * A tapped phrase tile. In "speak straight away" mode it is spoken and also put in the message
+ * bar, so the bar shows what was said and Speak / Show act on it. In "add to message" mode it
+ * is appended to the message being built. Emergencies are always spoken at once.
+ */
+export function tapPhrase(message: string, text: string, speakOnTap: boolean, urgent = false): { message: string; speak: boolean } {
+  if (speakOnTap || urgent) return { message: text, speak: true };
+  const m = message.trimEnd();
+  return { message: m ? `${m} ${text}` : text, speak: false };
+}

@@ -62,6 +62,14 @@ export function pruneLog(log: SignLog, signIds: string[]): SignLog {
   return Object.fromEntries(Object.entries(log).filter(([id]) => keep.has(id)));
 }
 
+/** Start a sign's trend afresh (after it is re-recorded, old distances no longer apply). */
+export function forgetSign(log: SignLog, signId: string): SignLog {
+  if (!(signId in log)) return log;
+  const { [signId]: _gone, ...rest } = log;
+  void _gone;
+  return rest;
+}
+
 export function isSignLog(v: unknown): v is SignLog {
   return (
     !!v && typeof v === 'object' && !Array.isArray(v) &&

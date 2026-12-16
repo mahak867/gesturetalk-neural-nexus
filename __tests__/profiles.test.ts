@@ -1,4 +1,4 @@
-import { isProfile, newProfile, sentenceText } from '../app/lib/profiles';
+import { isProfile, mergeSamples, newProfile, sentenceText } from '../app/lib/profiles';
 import { parseBattery } from '../app/lib/glove';
 import { activeFingers, features, DEFAULT_CALIBRATION } from '../app/lib/sensors';
 
@@ -35,5 +35,15 @@ describe('sensors', () => {
   it('parses battery', () => {
     expect(parseBattery('82')).toBe(82);
     expect(parseBattery('140')).toBeNull();
+  });
+});
+
+describe('mergeSamples', () => {
+  it('practice adds examples and keeps the newest 8', () => {
+    expect(mergeSamples([1, 2, 3, 4], [5, 6], false)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(mergeSamples([1, 2, 3, 4, 5, 6, 7], [8, 9, 10], false)).toEqual([3, 4, 5, 6, 7, 8, 9, 10]);
+  });
+  it('re-recording replaces the old way of making the sign', () => {
+    expect(mergeSamples([1, 2, 3, 4], [5, 6, 7, 8], true)).toEqual([5, 6, 7, 8]);
   });
 });

@@ -9,7 +9,7 @@ import { classify, resample, type Seq } from '../lib/recognizer';
 import { sentenceText, type Sign, type Token } from '../lib/profiles';
 import { decide, shouldLearn } from '../lib/translate';
 import { advanceScan } from './useScanner';
-import { isSignLog, logAttempt, pruneLog, type SignLog } from '../lib/drift';
+import { forgetSign, isSignLog, logAttempt, pruneLog, type SignLog } from '../lib/drift';
 import { load, save } from '../lib/storage';
 
 export interface Recognition {
@@ -34,6 +34,8 @@ interface TranslatorState {
   setCapture: (fn: ((seg: Seq) => void) | null) => void;
   /** Per-sign daily closeness log for the active person (ability drift). */
   signLog: SignLog;
+  /** Start a sign's drift trend afresh (after it is re-recorded). */
+  resetSignLog: (signId: string) => void;
   /** Show a sample log instead of the real one (guided demo; never stored). null = real log. */
   setSampleLog: (log: SignLog | null) => void;
   /** True while a sample log is shown. */
@@ -192,9 +194,14 @@ export function TranslatorProvider({ children }: { children: ReactNode }) {
     capture.current = fn;
   }, []);
 
+  const resetSignLog = useCallback((signId: string) => {
+    if (!activeId) return;
+    setLogs((l) => (l[activeId] ? { ...l, [activeId]: forgetSign(l[activeId], signId) } : l));
+  }, [activeId]);
+
   const value = useMemo<TranslatorState>(
-    () => ({ tokens, sentence: sentenceText(tokens), last, live, setPaused, undo, clear, speakSentence, setCapture, signLog: sampleOverride ?? ((active && logs[active.id]) || {}), setSampleLog, sampleLog: !!sampleOverride }),
-    [tokens, last, live, undo, clear, speakSentence, setCapture, active, logs, sampleOverride],
+    () => ({ tokens, sentence: sentenceText(tokens), last, live, setPaused, undo, clear, speakSentence, setCapture, signLog: sampleOverride ?? ((active && logs[active.id]) || {}), resetSignLog, setSampleLog, sampleLog: !!sampleOverride }),
+    [tokens, last, live, undo, clear, speakSentence, setCapture, active, logs, resetSignLog, sampleOverride],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

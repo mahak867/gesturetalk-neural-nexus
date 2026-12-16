@@ -24,7 +24,7 @@ const ACTION_LABEL: Record<SignAction, string> = {
 export function SignsView() {
   const { active, addSign, removeSign, updateSign } = useProfiles();
   const { settings } = useApp();
-  const [recording, setRecording] = useState<Sign | null>(null);
+  const [recording, setRecording] = useState<{ sign: Sign; replace: boolean } | null>(null);
   const [adding, setAdding] = useState(false);
   const [calibrating, setCalibrating] = useState(false);
   const { signLog, sampleLog } = useTranslator();
@@ -44,7 +44,7 @@ export function SignsView() {
   const create = (s: Omit<Sign, 'id' | 'createdAt' | 'samples'>) => {
     const sign = addSign({ ...s, samples: [] });
     setAdding(false);
-    setRecording(sign);
+    setRecording({ sign, replace: false });
   };
 
   return (
@@ -97,14 +97,14 @@ export function SignsView() {
                   </div>
                   <Quality acc={acc} samples={s.samples.length} />
                 </div>
-                <Drift days={signLog[s.id] ?? []} today={today} big={sampleLog} onPractice={() => setRecording(s)} />
+                <Drift days={signLog[s.id] ?? []} today={today} big={sampleLog} onRerecord={() => setRecording({ sign: s, replace: true })} />
                 {worst && acc != null && acc < 100 && (
                   <p className="rounded-lg bg-[var(--tint-feel)] px-2 py-1 text-[0.8em]">
                     Sometimes read as {worst[0] === '(not recognised)' ? 'nothing' : `“${nameOf(worst[0])}”`} — add practice or make it more distinct.
                   </p>
                 )}
                 <div className="grid grid-cols-3 gap-2 text-[0.85em]">
-                  <button type="button" className="key py-2" onClick={() => setRecording(s)}>{s.samples.length ? '＋ Practice' : 'Record'}</button>
+                  <button type="button" className="key py-2" onClick={() => setRecording({ sign: s, replace: false })}>{s.samples.length ? '＋ Practice' : 'Record'}</button>
                   {s.action === 'say' ? (
                     <button type="button" className="key py-2" aria-pressed={s.instant} onClick={() => updateSign(s.id, { instant: !s.instant })}>
                       {s.instant ? 'Instant ✓' : 'Instant off'}
@@ -125,7 +125,7 @@ export function SignsView() {
       </p>
 
       {adding && <AddSign existing={signs} onCreate={create} onClose={() => setAdding(false)} />}
-      {recording && <RecordSign sign={recording} onClose={() => setRecording(null)} />}
+      {recording && <RecordSign sign={recording.sign} replace={recording.replace} onClose={() => setRecording(null)} />}
       {calibrating && <Calibrate onClose={() => setCalibrating(false)} />}
     </div>
   );
@@ -136,7 +136,7 @@ export function SignsView() {
  * the taught examples (taller = further away, nearer to being refused), and a nudge to
  * practise again when the sign is getting harder to make.
  */
-function Drift({ days, today, big, onPractice }: { days: DayStat[]; today: string; big?: boolean; onPractice: () => void }) {
+function Drift({ days, today, big, onRerecord }: { days: DayStat[]; today: string; big?: boolean; onRerecord: () => void }) {
   const trend = signTrend(days);
   if (!days.length) return null;
   const series = dailySeries(days, today, 14);
@@ -164,7 +164,7 @@ function Drift({ days, today, big, onPractice }: { days: DayStat[]; today: strin
           <span className="flex-1">
             Lately this sign comes out further from how it was taught{trend.recentMissRate >= 0.2 ? `, and ${Math.round(trend.recentMissRate * 100)}% of tries were refused` : ''}. Re-record it the way it is made now?
           </span>
-          <button type="button" className="key shrink-0 px-3 py-1.5" onClick={onPractice}>Re-record</button>
+          <button type="button" className="key shrink-0 px-3 py-1.5" onClick={onRerecord}>Re-record</button>
         </div>
       )}
     </div>

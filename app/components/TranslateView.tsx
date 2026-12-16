@@ -7,7 +7,7 @@ import { useProfiles } from '../hooks/useProfiles';
 import { useTranslator } from '../hooks/useTranslator';
 import { activeFingers } from '../lib/sensors';
 import { DemoPad } from './DemoPad';
-import { HandViz } from './HandViz';
+import { Glove3D } from './Glove3D';
 import { Icon, type IconName } from './Icon';
 import { Key } from './Key';
 import { QuickBar } from './MessageBar';
@@ -73,7 +73,7 @@ export function TranslateView({ onShow, goSigns, onTour }: { onShow: () => void;
 
       {connected && (
         <section className="card p-4" aria-label="Glove sensors">
-          <HandViz live={live} inactive={active ? activeFingers(active.calibration).map((a) => !a) : []} />
+          <Glove3D live={live} inactive={active ? activeFingers(active.calibration).map((a) => !a) : []} />
         </section>
       )}
 

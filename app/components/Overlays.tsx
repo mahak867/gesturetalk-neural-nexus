@@ -56,7 +56,11 @@ export function PartnerView({ onClose }: { onClose: () => void }) {
       <p
         className={`flex flex-1 items-center justify-center text-center text-[clamp(2.5rem,9vw,7rem)] font-extrabold leading-[1.05] tracking-tight break-words transition-transform duration-300 ${flip ? 'rotate-180' : ''}`}
       >
-        {text || '…'}
+        {text || (
+          <span className="block text-[clamp(1.25rem,3vw,2rem)] font-semibold leading-snug text-black/55">
+            Nothing to show yet. Make a sign or tap a phrase, then press Show to put it here in big letters for the person across the bed.
+          </span>
+        )}
       </p>
       <div className="grid grid-cols-2 gap-3">
         <button type="button" data-scan onClick={() => setFlip((f) => !f)} className="key border-black/15 bg-white py-4 text-[1.2rem] text-black">

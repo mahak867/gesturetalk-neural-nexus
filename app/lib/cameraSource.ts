@@ -54,20 +54,24 @@ export async function startCamera(
     let prevT = 0;
     let seq = 0;
 
-    const detector =
+    // GPU is much faster, but some phones and browsers cannot run MediaPipe's GPU delegate;
+    // fall back to the CPU there instead of failing to start the camera.
+    type Detector = import('@mediapipe/tasks-vision').HandLandmarker | import('@mediapipe/tasks-vision').FaceLandmarker;
+    const create = (delegate: 'GPU' | 'CPU'): Promise<Detector> =>
       mode === 'hand'
-        ? await vision.HandLandmarker.createFromOptions(files, {
-            baseOptions: { modelAssetPath: MODELS.hand, delegate: 'GPU' },
+        ? vision.HandLandmarker.createFromOptions(files, {
+            baseOptions: { modelAssetPath: MODELS.hand, delegate },
             runningMode: 'VIDEO',
             numHands: 1,
           })
-        : await vision.FaceLandmarker.createFromOptions(files, {
-            baseOptions: { modelAssetPath: MODELS.face, delegate: 'GPU' },
+        : vision.FaceLandmarker.createFromOptions(files, {
+            baseOptions: { modelAssetPath: MODELS.face, delegate },
             runningMode: 'VIDEO',
             numFaces: 1,
             outputFaceBlendshapes: true,
             outputFacialTransformationMatrixes: true,
           });
+    const detector = await create('GPU').catch(() => create('CPU'));
 
     let lastVideoTime = -1;
     const tick = () => {

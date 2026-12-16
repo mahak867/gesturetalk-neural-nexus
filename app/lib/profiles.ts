@@ -32,6 +32,17 @@ export interface Profile {
 }
 
 export const SAMPLES_PER_SIGN = 4;
+/** Most examples kept per sign; the oldest go first. */
+export const MAX_SAMPLES = 8;
+
+/**
+ * A sign's examples after a recording. Practice adds to the examples (oldest dropped past
+ * MAX_SAMPLES). Re-recording replaces them: the sign is now made differently, and keeping the
+ * old way would leave it matching how it used to be made.
+ */
+export function mergeSamples<T>(old: T[], fresh: T[], replace: boolean): T[] {
+  return replace ? fresh.slice(-MAX_SAMPLES) : [...old, ...fresh].slice(-MAX_SAMPLES);
+}
 
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 

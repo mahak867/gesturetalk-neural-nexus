@@ -6,6 +6,7 @@ import { DemoGlove, type Shape } from '../lib/simulator';
 import { GLOVE_BATTERY, GLOVE_COMMAND, GLOVE_FRAME, GLOVE_SERVICE, parseBattery } from '../lib/glove';
 import type { CameraMode } from '../lib/camera';
 import type { CameraRun, FaceObservation } from '../lib/cameraSource';
+import { keepInPage, releaseVideo } from '../lib/videoHolder';
 
 export type GloveSource = 'none' | 'ble' | 'demo' | 'camera';
 export type GloveStatus = 'idle' | 'connecting' | 'connected' | 'reconnecting' | 'error';
@@ -56,6 +57,7 @@ export function GloveProvider({ children }: { children: ReactNode }) {
   const demoRef = useRef<DemoGlove | null>(null);
   const want = useRef(false);
   const cameraRef = useRef<CameraRun | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
   const [cameraMode, setCameraMode] = useState<CameraMode | null>(null);
   const [cameraVideo, setCameraVideo] = useState<HTMLVideoElement | null>(null);
   const [tracking, setTracking] = useState(false);
@@ -102,6 +104,8 @@ export function GloveProvider({ children }: { children: ReactNode }) {
     demoRef.current = null;
     cameraRef.current?.stop();
     cameraRef.current = null;
+    releaseVideo(videoRef.current);
+    videoRef.current = null;
     setCameraMode(null);
     setCameraVideo(null);
     setTracking(false);
@@ -161,6 +165,9 @@ export function GloveProvider({ children }: { children: ReactNode }) {
       setSource('camera');
       setError('');
       const video = document.createElement('video');
+      // Must stay in the page while the camera runs: a detached video is paused by the browser.
+      keepInPage(video);
+      videoRef.current = video;
       try {
         const { startCamera: run } = await import('../lib/cameraSource');
         cameraRef.current = await run(mode, video, emit, (o) => faceListeners.current.forEach((fn) => fn(o)));
@@ -170,6 +177,8 @@ export function GloveProvider({ children }: { children: ReactNode }) {
         setStatus('connected');
       } catch (e) {
         const denied = e instanceof Error && (e.name === 'NotAllowedError' || e.name === 'SecurityError');
+        releaseVideo(video);
+        videoRef.current = null;
         setSource('none');
         setStatus('error');
         setError(denied ? 'Camera permission was refused. Allow the camera for this site and try again.' : 'Could not start the camera on this device.');

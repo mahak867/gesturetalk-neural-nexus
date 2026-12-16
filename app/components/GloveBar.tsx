@@ -6,25 +6,27 @@ import { useProfiles } from '../hooks/useProfiles';
 import { useApp } from '../hooks/useApp';
 import { Icon } from './Icon';
 
-/** Small mirrored live view of the camera, so the user can see their hand or face is in frame. */
+/**
+ * Small mirrored live view of the camera, so the user can see their hand or face is in frame.
+ * Shows the camera stream in its own video: the one the tracker reads stays in the page, so
+ * tracking keeps running after this preview closes.
+ */
 function CameraPreview({ video }: { video: HTMLVideoElement }) {
-  const box = useRef<HTMLDivElement>(null);
+  const view = useRef<HTMLVideoElement>(null);
   useEffect(() => {
-    const el = box.current;
+    const el = view.current;
     if (!el) return;
-    el.appendChild(video);
-    video.play().catch(() => {});
+    el.srcObject = video.srcObject;
+    el.play().catch(() => {});
     return () => {
-      if (video.parentNode === el) el.removeChild(video);
+      el.srcObject = null;
     };
   }, [video]);
   // Mirrored like a selfie view, so moving left looks like moving left.
   return (
-    <div
-      ref={box}
-      aria-hidden
-      className="aspect-[4/3] w-40 shrink-0 -scale-x-100 overflow-hidden rounded-xl bg-black [&>video]:block [&>video]:h-full [&>video]:w-full [&>video]:object-cover"
-    />
+    <div aria-hidden className="aspect-[4/3] w-40 shrink-0 -scale-x-100 overflow-hidden rounded-xl bg-black">
+      <video ref={view} muted playsInline autoPlay className="block h-full w-full object-cover" />
+    </div>
   );
 }
 

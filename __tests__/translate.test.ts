@@ -1,4 +1,4 @@
-import { decide, shouldLearn } from '../app/lib/translate';
+import { decide, shouldLearn, tapPhrase } from '../app/lib/translate';
 import { isProfile, newProfile, type Sign } from '../app/lib/profiles';
 import { sensorFaults } from '../app/lib/sensors';
 
@@ -61,5 +61,19 @@ describe('profiles accept navigation signs', () => {
 describe('sensorFaults', () => {
   it('flags sensors stuck at a rail in both calibration poses', () => {
     expect(sensorFaults({ relaxed: [0, 1200, 3300, 1200, 1200], bent: [10, 2200, 3290, 1200, 3300] })).toEqual([true, false, true, false, false]);
+  });
+});
+
+describe('tapPhrase', () => {
+  it('speaks a tapped phrase and shows it in the message bar, so Speak and Show act on it', () => {
+    expect(tapPhrase('', 'I want water', true)).toEqual({ message: 'I want water', speak: true });
+    expect(tapPhrase('old words', 'I want water', true)).toEqual({ message: 'I want water', speak: true });
+  });
+  it('builds a sentence in "add to message" mode', () => {
+    expect(tapPhrase('', 'I want water', false)).toEqual({ message: 'I want water', speak: false });
+    expect(tapPhrase('I want water ', 'please', false)).toEqual({ message: 'I want water please', speak: false });
+  });
+  it('always speaks an emergency at once', () => {
+    expect(tapPhrase('my', 'I can’t breathe well', false, true).speak).toBe(true);
   });
 });

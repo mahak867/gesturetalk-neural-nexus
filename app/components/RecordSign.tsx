@@ -5,7 +5,7 @@ import { useGlove } from '../hooks/useGlove';
 import { useProfiles } from '../hooks/useProfiles';
 import { useTranslator } from '../hooks/useTranslator';
 import { classify, dtw, resample, type Seq } from '../lib/recognizer';
-import { SAMPLES_PER_SIGN, type Sign } from '../lib/profiles';
+import { mergeSamples, SAMPLES_PER_SIGN, type Sign } from '../lib/profiles';
 import { DemoPad } from './DemoPad';
 import { Glove3D } from './Glove3D';
 import { Sheet } from './Sheet';
@@ -16,14 +16,14 @@ import { Icon } from './Icon';
  * others (inconsistent attempt) and against the person's other signs (too
  * similar), so problems are caught while recording, not in daily use.
  */
-export function RecordSign({ sign, onClose }: { sign: Sign; onClose: () => void }) {
+export function RecordSign({ sign, onClose, replace = false }: { sign: Sign; onClose: () => void; replace?: boolean }) {
   const { active, updateSign } = useProfiles();
-  const { setCapture, live } = useTranslator();
+  const { setCapture, live, resetSignLog } = useTranslator();
   const { buzz, status } = useGlove();
   const [samples, setSamples] = useState<Seq[]>([]);
   const [warning, setWarning] = useState('');
   const target = Math.max(SAMPLES_PER_SIGN, sign.samples.length ? 2 : SAMPLES_PER_SIGN);
-  const adding = sign.samples.length > 0;
+  const adding = sign.samples.length > 0 && !replace;
 
   const samplesRef = useRef<Seq[]>([]);
   const commit = (next: Seq[]) => {
@@ -36,7 +36,8 @@ export function RecordSign({ sign, onClose }: { sign: Sign; onClose: () => void 
       const prev = samplesRef.current;
       if (prev.length >= target) return;
       const s = resample(seg);
-      const all = [...sign.samples, ...prev];
+      // When re-recording, compare only with the new tries: the old way is being replaced.
+      const all = replace ? prev : [...sign.samples, ...prev];
       let warn = '';
       if (all.length >= 2) {
         const nearest = Math.min(...all.map((x) => dtw(s, x)));
@@ -51,20 +52,22 @@ export function RecordSign({ sign, onClose }: { sign: Sign; onClose: () => void 
       commit([...prev, s]);
     });
     return () => setCapture(null);
-  }, [setCapture, sign, active, target, buzz]);
+  }, [setCapture, sign, active, target, buzz, replace]);
 
   const done = samples.length >= target;
   const save = () => {
-    updateSign(sign.id, { samples: [...sign.samples, ...samples].slice(-8) });
+    updateSign(sign.id, { samples: mergeSamples(sign.samples, samples, replace) });
+    if (replace) resetSignLog(sign.id);
     onClose();
   };
 
   return (
-    <Sheet title={`${adding ? 'Add practice to' : 'Teach'} “${sign.output}”`} onClose={onClose} wide>
+    <Sheet title={`${replace ? 'Re-record' : adding ? 'Add practice to' : 'Teach'} “${sign.output}”`} onClose={onClose} wide>
       <div className="grid gap-4">
         <p className="text-[0.95em]">
           Do the sign <b>{target} times</b>. Start from a relaxed hand, make the sign, then either hold it still for a moment or
           relax again. Make it the way that is comfortable — it doesn’t need to be “correct” sign language.
+          {replace && ' These tries replace the old examples, so the sign follows how it is made now.'}
         </p>
         {status !== 'connected' && <p role="alert" className="rounded-xl bg-[var(--tint-feel)] p-3">Connect the glove (or the demo glove) first.</p>}
 

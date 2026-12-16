@@ -2,8 +2,10 @@
 //   npm run build && npm start &   then   npm run e2e   (E2E_URL defaults to http://localhost:3000)
 // Covers: the 8-step guided demo (?tour=1) end to end, with no camera or microphone request →
 // demo glove → calibrate → teach signs → translate → reject unknown →
-// emergency alarm → Help from every screen → hands-free board navigation → accessibility
-// (axe, WCAG 2 A/AA, serious and critical issues) with zero console errors.
+// emergency alarm → phrase board → message bar → Speak / Show / Flip → History in Tamil →
+// Help from every screen → hands-free board navigation → accessibility
+// (axe, WCAG 2 A/AA, serious and critical issues) with zero console errors → the camera keeps
+// running after the glove sheet closes (fake camera).
 // CommonJS on purpose: resolves a globally installed Playwright as well as a local one.
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { chromium, devices } = require('playwright');
@@ -96,6 +98,32 @@ const check = (ok, msg) => { console.log(`${ok ? '✓' : '✗'} ${msg}`); if (!o
   const history = JSON.parse(await page.evaluate(() => localStorage.getItem('gt.history') || '[]'));
   check(history.map((h) => h.text).join('|').includes('Yes'), 'spoken messages are kept in history');
 
+  // A tapped phrase tile is spoken and shown in the message bar, so Speak and Show act on it.
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Board' }).click();
+  await btn('I want water').click();
+  const bar = page.locator('section[aria-label=Message] output');
+  check((await bar.innerText()) === 'I want water', 'a tapped phrase appears in the message bar');
+  await page.waitForTimeout(500);
+  const spokenBefore = JSON.parse(await page.evaluate(() => localStorage.getItem('gt.history') || '[]')).length;
+  await btn('Speak message').click();
+  await page.waitForTimeout(500); // presses closer than 0.35 s are ignored as tremor
+  const spokenAfter = JSON.parse(await page.evaluate(() => localStorage.getItem('gt.history') || '[]'));
+  check(spokenAfter.length === spokenBefore + 1 && spokenAfter[0].text === 'I want water', 'Speak says the message bar again');
+  await btn('Show message to the other person').click();
+  const shown = page.getByRole('dialog', { name: 'Message for the other person' });
+  check((await shown.locator('p').innerText()) === 'I want water', 'Show puts the message in big letters');
+  await shown.getByRole('button', { name: 'Flip' }).click();
+  check((await shown.locator('p').getAttribute('class')).includes('rotate-180'), 'Flip turns the big text round for the person opposite');
+  await shown.getByRole('button', { name: 'Close' }).click();
+
+  // History follows the language (Tamil too).
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Settings' }).click();
+  await page.getByLabel('Language').selectOption('ta');
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'வரலாறு' }).click();
+  check(await page.getByText('மீண்டும் சொல்ல ஒரு வரியைத் தொடுங்கள்.').isVisible(), 'History is in Tamil when the app is');
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'அமைப்புகள்' }).click();
+  await page.getByLabel('Language').selectOption('en');
+
   // Help must be one tap away on every screen, not only where the quick answers are.
   for (const screen of ['Translate', 'Signs', 'Board', 'History', 'Settings']) {
     await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: screen }).click();
@@ -115,11 +143,7 @@ const check = (ok, msg) => { console.log(`${ok ? '✓' : '✗'} ${msg}`); if (!o
 
   check(errors.length === 0, `no console errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
   await browser.close();
-  if (failures.length) {
-    console.error(`\n${failures.length} check(s) failed`);
-    process.exit(1);
-  }
-  console.log('\nAll end-to-end checks passed');
+  await cameraKeepsRunning();
 })().catch((e) => {
   console.error(e);
   process.exit(1);
@@ -232,4 +256,35 @@ async function walkGuidedDemo(browser, axeFor) {
   check(voiced.includes('A little') && voiced.includes('मुझे पानी चाहिए'), `the guided demo sends its phrases to the voice (${voiced.length} spoken)`);
   check(errors.length === 0, `no console errors in the guided demo${errors.length ? ': ' + errors.join(' | ') : ''}`);
   await ctx.close();
+}
+
+// The camera keeps running after the glove sheet closes. Browsers pause a <video> that leaves
+// the page, and the preview used to take the tracker's video with it: hand, face and eye
+// tracking all stopped the moment the sheet was closed. Uses Chromium's fake camera.
+async function cameraKeepsRunning() {
+  const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
+  const ctx = await browser.newContext({ viewport: { width: 900, height: 900 }, permissions: ['camera'] });
+  const page = await ctx.newPage();
+  await page.goto(URL);
+  await page.getByRole('button', { name: /^Glove:/ }).click();
+  await page.getByRole('button', { name: 'Use camera: hand shapes' }).click();
+  await page.getByRole('button', { name: 'Glove: Camera · hand' }).waitFor({ timeout: 60000 });
+  await page.getByRole('dialog', { name: 'Glove connection' }).getByRole('button', { name: 'Close' }).click();
+  const video = () => page.evaluate(() => {
+    const v = document.querySelector('#gt-camera-holder video');
+    return v ? { t: v.currentTime, paused: v.paused, inPage: v.isConnected } : null;
+  });
+  const a = await video();
+  await page.waitForTimeout(1500);
+  const b = await video();
+  check(!!a && !!b && b.inPage && !b.paused && b.t > a.t, `the camera keeps running after the glove sheet closes (${JSON.stringify(b)})`);
+  await page.getByRole('button', { name: /^Glove:/ }).click();
+  await page.getByRole('button', { name: 'Disconnect' }).click();
+  check(!(await video()), 'disconnecting the camera takes its video out of the page');
+  await browser.close();
+  if (failures.length) {
+    console.error(`\n${failures.length} check(s) failed`);
+    process.exit(1);
+  }
+  console.log('\nAll end-to-end checks passed');
 }

@@ -5,7 +5,7 @@
 // Browser only. Loaded lazily by components/Glove3D.tsx, never during server rendering.
 
 import {
-  ACESFilmicToneMapping, Bone, BufferAttribute, BufferGeometry, Color, DataTexture, DirectionalLight, Group, HemisphereLight,
+  ACESFilmicToneMapping, Bone, Box3, BufferAttribute, BufferGeometry, Color, DataTexture, DirectionalLight, Group, HemisphereLight,
   LinearMipmapLinearFilter, Matrix4, Mesh, MeshPhysicalMaterial, NoColorSpace, PCFShadowMap, PerspectiveCamera,
   PlaneGeometry, PMREMGenerator, Quaternion, RepeatWrapping, RGBAFormat, Scene, ShadowMaterial, SkinnedMesh,
   SphereGeometry, SRGBColorSpace, Vector2, Vector3, WebGLRenderer, type Texture, type WebGLProgramParametersWithUniforms,
@@ -19,6 +19,7 @@ import {
 } from './mapping';
 import { heightToNormal, heightToShade, knitHeightField } from './knit';
 import { FrameMonitor, type FrameVerdict } from './perf';
+import { fitCamera, followFit, requiredZ, type CameraFit } from './framing';
 import { subdivide } from './subdivide';
 
 export const GLOVE_MODEL_URL = '/models/glove/hand-right.glb';
@@ -33,6 +34,10 @@ const CHAINS = [
 
 /** Physical size of one knit stitch (wale), metres. A 10-gauge work glove is ~2.5 mm. */
 const STITCH_M = 0.0028;
+/** Vertical field of view. Narrow, like a product shot, so the hand is not distorted. */
+const FOV_DEG = 26;
+/** Free space kept around the hand on its tighter side, as a fraction of the half-frame. */
+const FRAME_MARGIN = 0.1;
 const KNIT_COLS = 8;
 
 export interface GloveInput {
@@ -343,9 +348,9 @@ export async function createGloveScene(opts: GloveSceneOptions): Promise<GloveSc
   scene.environment = envTex;
   scene.environmentIntensity = 0.38;
 
-  const camera = new PerspectiveCamera(26, 1, 0.05, 5);
+  // The camera never rotates (it looks down −Z); framing below only moves it to fit the hand.
+  const camera = new PerspectiveCamera(FOV_DEG, 1, 0.02, 5);
   camera.position.set(0, 0, 0.43);
-  camera.lookAt(0, 0, 0);
 
   // Soft studio light: warm key from top-left (casts the shadow), cool rim from behind right.
   const key = new DirectionalLight('#fff1e0', 3.1);
@@ -452,9 +457,6 @@ export async function createGloveScene(opts: GloveSceneOptions): Promise<GloveSc
   hand.geometry.computeBoundingBox();
   hand.geometry.boundingBox!.getCenter(box);
   holder.position.copy(box.clone().applyQuaternion(base).negate());
-  // Low in the frame, so the cuff runs off the bottom edge as in a product photo and a
-  // thumb-up (which pivots at the wrist) still has headroom.
-  holder.position.y -= 0.02;
   holder.add(model);
   scene.add(holder);
 
@@ -477,6 +479,50 @@ export async function createGloveScene(opts: GloveSceneOptions): Promise<GloveSc
   const X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0);
   const viewY = new Vector3(0, 1, 0), viewX = new Vector3(1, 0, 0);
   let override: Parameters<GloveScene['setPose']>[0] = null;
+
+  // Framing: a sample of the posed glove's surface (cuff included) plus the pod's corners,
+  // measured after each pose change, and the camera fitted to them. The open hand, turned
+  // like the wrist is now, is always included too: the glove then stays the same size as
+  // the fingers close (no zoom pumping while signing) and only zooms out for a pose that
+  // needs more room, such as a thumb up with the wrist turned.
+  const verts = hand.geometry.attributes.position.count;
+  const stride = Math.max(1, Math.floor(verts / 600));
+  const sampleIdx: number[] = [];
+  for (let i = 0; i < verts; i += stride) sampleIdx.push(i);
+  const fitPts = new Float32Array((sampleIdx.length * 2 + 8) * 3);
+  const openInWrist: Vector3[] = [];
+  const pv = new Vector3();
+  const podBox = new Box3();
+  let cam: CameraFit = { x: 0, y: 0, z: Number.NaN };
+  let snapFit = true;
+  const measure = () => {
+    holder.updateMatrixWorld(true);
+    let o = 0;
+    for (const i of sampleIdx) {
+      hand.getVertexPosition(i, pv).applyMatrix4(hand.matrixWorld);
+      fitPts[o++] = pv.x; fitPts[o++] = pv.y; fitPts[o++] = pv.z;
+    }
+    for (const q of openInWrist) {
+      pv.copy(q).applyMatrix4(wrist.matrixWorld);
+      fitPts[o++] = pv.x; fitPts[o++] = pv.y; fitPts[o++] = pv.z;
+    }
+    podBox.setFromObject(pod);
+    for (let c = 0; c < 8; c++) {
+      fitPts[o++] = c & 1 ? podBox.max.x : podBox.min.x;
+      fitPts[o++] = c & 2 ? podBox.max.y : podBox.min.y;
+      fitPts[o++] = c & 4 ? podBox.max.z : podBox.min.z;
+    }
+  };
+  const frame = (dt: number) => {
+    measure();
+    const goal = fitCamera(fitPts, FOV_DEG, camera.aspect, FRAME_MARGIN);
+    cam = followFit(cam, goal, dt, snapFit || reducedMotion || !!override);
+    // Never let smoothing cut the hand off: back away if the eased centre needs it.
+    cam.z = Math.max(cam.z, requiredZ(fitPts, cam.x, cam.y, FOV_DEG, camera.aspect, FRAME_MARGIN));
+    snapFit = false;
+    camera.position.set(cam.x, cam.y, cam.z);
+    camera.updateMatrixWorld();
+  };
 
   const applyPose = (bends: number[], idleT: number) => {
     chains.forEach((c, f) => {
@@ -553,6 +599,7 @@ export async function createGloveScene(opts: GloveSceneOptions): Promise<GloveSc
     if (active || (!reducedMotion && now - lastRender > 33)) {
       applyPose(springs.x, idleT);
       applyWrist(idleT);
+      if (active) frame(dt);
       render(now);
       dirty = false;
     }
@@ -565,9 +612,19 @@ export async function createGloveScene(opts: GloveSceneOptions): Promise<GloveSc
   };
   canvas.addEventListener('webglcontextlost', onLost);
 
+  // The open hand in the wrist's own frame, for framing (see measure).
+  applyPose([0, 0, 0, 0, 0], 0);
+  applyWrist(0);
+  holder.updateMatrixWorld(true);
+  {
+    const toWrist = wrist.matrixWorld.clone().invert();
+    for (const i of sampleIdx) openInWrist.push(hand.getVertexPosition(i, new Vector3()).applyMatrix4(hand.matrixWorld).applyMatrix4(toWrist));
+  }
+
   // Compile shaders before the first visible frame to avoid a hitch.
   applyPose(springs.x, 0);
   applyWrist(0);
+  frame(0);
   await renderer.compileAsync(scene, camera).catch(() => undefined);
   raf = requestAnimationFrame(tick);
 
@@ -576,9 +633,8 @@ export async function createGloveScene(opts: GloveSceneOptions): Promise<GloveSc
       if (width < 2 || height < 2) return;
       renderer.setSize(width, height, false);
       camera.aspect = width / height;
-      // Keep the whole hand in frame on narrow cards.
-      camera.fov = width / height < 1.1 ? 34 : 26;
       camera.updateProjectionMatrix();
+      snapFit = true;
       dirty = true;
     },
     setPaused(p) {
@@ -591,6 +647,7 @@ export async function createGloveScene(opts: GloveSceneOptions): Promise<GloveSc
     },
     setPose(p) {
       override = p;
+      snapFit = true;
       dirty = true;
     },
     stats() {

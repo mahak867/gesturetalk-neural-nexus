@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useApp } from '../hooks/useApp';
+import { pick } from '../lib/vocab';
 import { Icon } from './Icon';
 
 /** Full-screen alert after an urgent message. Carer taps to acknowledge. */
@@ -80,13 +81,13 @@ export function History() {
     return (
       <div className="card grid place-items-center gap-2 p-10 text-center text-[var(--muted)]">
         <Icon name="history" className="text-[2.5em]" />
-        {settings.lang === 'hi' ? 'अभी तक कुछ नहीं बोला गया।' : 'Nothing has been said yet.'}
+        {pick(settings.lang, { en: 'Nothing has been said yet.', hi: 'अभी तक कुछ नहीं बोला गया।', ta: 'இன்னும் எதுவும் சொல்லப்படவில்லை.' })}
       </div>
     );
   }
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-[0.9em] text-[var(--muted)]">Tap a line to say it again.</p>
+      <p className="text-[0.9em] text-[var(--muted)]">{pick(settings.lang, { en: 'Tap a line to say it again.', hi: 'फिर से बोलने के लिए किसी पंक्ति को छुएँ।', ta: 'மீண்டும் சொல்ல ஒரு வரியைத் தொடுங்கள்.' })}</p>
       <ul className="card divide-y divide-[var(--line)] overflow-hidden p-0">
         {history.map((h) => (
           <li key={h.at + h.text}>
@@ -110,7 +111,7 @@ export function History() {
         onClick={() => confirm('Delete the whole history from this device?') && clearHistory()}
         className="key key--ghost self-start px-4 py-2 text-[0.9em] text-[var(--muted)]"
       >
-        Delete history
+        {pick(settings.lang, { en: 'Delete history', hi: 'इतिहास मिटाएँ', ta: 'வரலாற்றை அழி' })}
       </button>
     </div>
   );

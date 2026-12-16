@@ -2,6 +2,7 @@
 
 import { useApp } from '../hooks/useApp';
 import type { Board, Phrase } from '../lib/vocab';
+import { tapPhrase } from '../lib/translate';
 import { Key, type KeyVariant } from './Key';
 
 const TINT: Record<string, KeyVariant> = { needs: 'tint-needs', feel: 'tint-feel', talk: 'tint-talk' };
@@ -12,8 +13,8 @@ export function PhraseBoard({ board }: { board: Board }) {
 
   const choose = (ph: Phrase) => {
     const text = ph.text[settings.lang];
-    if (settings.speakOnTap || ph.urgent) say(text, { urgent: ph.urgent });
-    else setMessage((m) => (m ? `${m.trimEnd()} ${text}` : text));
+    setMessage((m) => tapPhrase(m, text, settings.speakOnTap, ph.urgent).message);
+    if (tapPhrase('', text, settings.speakOnTap, ph.urgent).speak) say(text, { urgent: ph.urgent });
   };
 
   return (

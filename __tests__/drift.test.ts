@@ -1,4 +1,4 @@
-import { dailySeries, dayKey, daysBetween, isSignLog, logAttempt, pruneLog, signTrend, type DayStat, type SignLog } from '../app/lib/drift';
+import { dailySeries, dayKey, daysBetween, forgetSign, isSignLog, logAttempt, pruneLog, signTrend, type DayStat, type SignLog } from '../app/lib/drift';
 
 const DAY = 86_400_000;
 const t0 = new Date(2026, 0, 10, 12).getTime(); // noon, local time
@@ -69,5 +69,13 @@ describe('ability-drift trend', () => {
     expect(s[1]).toBeCloseTo(0.2);
     expect(s[2]).toBeCloseTo(0.4);
     expect(s[4]).toBeNull();
+  });
+});
+
+describe('forgetSign', () => {
+  it('starts one sign’s trend afresh and leaves the others', () => {
+    const log = { a: [{ day: '2026-12-01', n: 2, ratioSum: 1.6, misses: 1 }], b: [{ day: '2026-12-01', n: 1, ratioSum: 0.2, misses: 0 }] };
+    expect(forgetSign(log, 'a')).toEqual({ b: log.b });
+    expect(forgetSign(log, 'zzz')).toBe(log);
   });
 });

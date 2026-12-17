@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { coach, handBox, handMotion, isGood, lumaOf, HAND_BONES } from '../app/lib/cameraCoach';
+import { coach, coachLine, handBox, handMotion, isGood, lumaOf, HAND_BONES, NO_SIGNS_TEXT } from '../app/lib/cameraCoach';
 import { handPose, shapeForSign, shapePose } from '../app/lib/handShapes';
 import type { Point } from '../app/lib/camera';
 
@@ -59,5 +59,20 @@ describe('helpers', () => {
     expect(shapeForSign('No', 'e.g. wrist turn')).toBe('open');
     expect(shapeForSign('Help! I need someone now')).toBe('fist');
     expect(shapeForSign('Water')).toBeNull();
+  });
+});
+
+describe('coachLine', () => {
+  it('says no signs are taught instead of "Got it" on Talk with nothing taught', () => {
+    expect(coachLine('ready', 'holding', { needsSigns: true, taught: 0 })).toBe(NO_SIGNS_TEXT);
+    expect(coachLine('ready', 'active', { needsSigns: true, taught: 0 })).toBe(NO_SIGNS_TEXT);
+  });
+  it('keeps the reading and got-it lines once signs are taught, and while teaching', () => {
+    expect(coachLine('ready', 'active', { needsSigns: true, taught: 3 })).toMatch(/Reading the sign/);
+    expect(coachLine('ready', 'holding', { needsSigns: true, taught: 3 })).toMatch(/Got it/);
+    expect(coachLine('ready', 'holding')).toMatch(/Got it/);
+  });
+  it('framing problems come first', () => {
+    expect(coachLine('far', 'holding', { needsSigns: true, taught: 0 })).not.toBe(NO_SIGNS_TEXT);
   });
 });

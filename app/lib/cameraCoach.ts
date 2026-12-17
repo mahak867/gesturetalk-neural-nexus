@@ -61,6 +61,22 @@ export const COACH_TEXT: Record<CoachState, string> = {
 /** Good framing: the states where signs can be read well. */
 export const isGood = (s: CoachState) => s === 'moving' || s === 'ready';
 
+export type SignPhase = 'rest' | 'active' | 'holding';
+
+export const NO_SIGNS_TEXT = 'Hand found, but no signs are taught yet. Open Signs to teach Yes, No and Help.';
+
+/**
+ * The line under the camera. On Talk (`needsSigns`) with nothing taught, a held
+ * hand can't turn into a word, so say that instead of "Got it".
+ */
+export function coachLine(state: CoachState, phase: SignPhase, opts: { needsSigns?: boolean; taught?: number } = {}): string {
+  if (!isGood(state)) return COACH_TEXT[state];
+  if (opts.needsSigns && !opts.taught) return NO_SIGNS_TEXT;
+  if (phase === 'active') return 'Reading the sign. Hold it still…';
+  if (phase === 'holding') return 'Got it. Relax your hand to sign again.';
+  return COACH_TEXT[state];
+}
+
 export function coach(s: HandStats): CoachState {
   const dark = s.brightness != null && s.brightness < COACH.dark;
   if (!s.landmarks || s.landmarks.length < 21) return dark ? 'dark' : 'nohand';

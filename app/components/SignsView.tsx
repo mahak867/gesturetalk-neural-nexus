@@ -10,6 +10,8 @@ import { STARTER_SIGNS, starterOutput, type Sign, type SignAction } from '../lib
 import { Calibrate } from './Calibrate';
 import { RecordSign } from './RecordSign';
 import { Sheet } from './Sheet';
+import { Icon } from './Icon';
+import { otherLangs } from '../lib/phrasebook';
 
 const ACTION_LABEL: Record<SignAction, string> = {
   say: 'Word / phrase',
@@ -21,12 +23,30 @@ const ACTION_LABEL: Record<SignAction, string> = {
   select: 'Press highlighted button',
 };
 
-export function SignsView() {
+type Filter = 'all' | 'attention' | 'untaught';
+
+/** One sign's 14 days as a match score: 100 = made exactly as taught, 50 = the edge of being refused. */
+function daysOf(days: DayStat[], today: string) {
+  const byDay = new Map(days.map((d) => [d.day, d]));
+  const series = dailySeries(days, today, 14);
+  const keys = lastKeys(today, 14);
+  return series.map((v, i) => ({ day: keys[i], score: v == null ? null : score(v), misses: byDay.get(keys[i])?.misses ?? 0, n: byDay.get(keys[i])?.n ?? 0 }));
+}
+const score = (ratio: number) => Math.round(Math.max(0, Math.min(100, 100 * (1 - ratio / 2))));
+function lastKeys(today: string, span: number) {
+  const t = Date.UTC(+today.slice(0, 4), +today.slice(5, 7) - 1, +today.slice(8, 10));
+  return Array.from({ length: span }, (_, k) => new Date(t - (span - 1 - k) * 86_400_000).toISOString().slice(0, 10));
+}
+const shortDate = (key: string) => new Date(`${key}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+
+export function SignsView({ goLook }: { goLook: () => void }) {
   const { active, addSign, removeSign, updateSign } = useProfiles();
   const { settings } = useApp();
   const [recording, setRecording] = useState<{ sign: Sign; replace: boolean } | null>(null);
   const [adding, setAdding] = useState(false);
   const [calibrating, setCalibrating] = useState(false);
+  const [filter, setFilter] = useState<Filter>('all');
+  const [picked, setPicked] = useState<string | null>(null);
   const { signLog, sampleLog } = useTranslator();
   const [today] = useState(() => dayKey(Date.now()));
 
@@ -37,9 +57,15 @@ export function SignsView() {
   );
   if (!active) return null;
 
+  const trendOf = (s: Sign) => signTrend(signLog[s.id] ?? []);
+  const harder = signs.filter((s) => trendOf(s).status === 'harder');
+  const untaught = signs.filter((s) => !s.samples.length);
+  const shown = filter === 'attention' ? harder : filter === 'untaught' ? untaught : signs;
+  const sel = signs.find((s) => s.id === picked) ?? harder[0] ?? signs.find((s) => s.samples.length) ?? signs[0];
   const tested = Object.values(report).filter((r) => r.total > 0);
   const overall = tested.length ? Math.round((100 * tested.reduce((a, r) => a + r.correct, 0)) / tested.reduce((a, r) => a + r.total, 0)) : null;
-  const nameOf = (id: string) => signs.find((s) => s.id === id)?.output ?? id;
+  const first = active.name.split(/\s+/)[0];
+  const teach = () => (active.calibrated ? setAdding(true) : setCalibrating(true));
 
   const create = (s: Omit<Sign, 'id' | 'createdAt' | 'samples'>) => {
     const sign = addSign({ ...s, samples: [] });
@@ -48,80 +74,100 @@ export function SignsView() {
   };
 
   return (
-    <div className="grid gap-4">
-      <section className="card grid gap-3 p-4 sm:grid-cols-[1fr_auto_auto] sm:items-center">
-        <div className="min-w-0">
-          <h2 className="text-[1.15em] font-bold">{active.name}’s signs</h2>
-          <p className="text-[0.88em] text-[var(--muted)]">
-            {signs.length} signs · {active.calibrated ? 'glove calibrated' : 'glove not calibrated yet'}
-            {overall != null && ` · self-test ${overall}%`}
-          </p>
-          {sampleLog && (
-            <p className="mt-1 inline-block rounded-full bg-[var(--tint-feel)] px-2.5 py-0.5 text-[0.78em] font-bold">
-              Drift charts show sample data from the guided demo
-            </p>
-          )}
+    <div className="signs">
+      <header className="signs-hd">
+        <h1 className="h1 text-[34px]">{first}’s signs</h1>
+        <div role="group" aria-label="Show" className="flex flex-wrap gap-2">
+          <button type="button" className="chip" aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>All {signs.length}</button>
+          <button type="button" className="chip" aria-pressed={filter === 'attention'} onClick={() => setFilter('attention')}>Needs attention {harder.length}</button>
+          {untaught.length > 0 && <button type="button" className="chip" aria-pressed={filter === 'untaught'} onClick={() => setFilter('untaught')}>Not taught {untaught.length}</button>}
         </div>
-        <div className="grid grid-cols-2 gap-2 sm:contents">
-        <button type="button" className={`key px-4 py-3 ${active.calibrated ? '' : 'key--accent'}`} onClick={() => setCalibrating(true)}>
+        <span className="flex-1" />
+        <span className="eyebrow max-[1279px]:hidden">Match score · last 14 days{overall != null ? ` · self-test ${overall}%` : ''}</span>
+        <button type="button" className={`btn ${active.calibrated ? 'btn--ghost' : 'btn--ink'} signs-btn`} onClick={() => setCalibrating(true)}>
           {active.calibrated ? 'Recalibrate' : '① Calibrate glove'}
         </button>
-        <button type="button" className={`key px-4 py-3 ${active.calibrated ? 'key--accent' : ''}`} onClick={() => (active.calibrated ? setAdding(true) : setCalibrating(true))}>
+        <button type="button" className={`btn ${active.calibrated ? 'btn--ink' : 'btn--ghost'} signs-btn`} onClick={teach}>
           ＋ Teach a sign
         </button>
-        </div>
-      </section>
+      </header>
+      {sampleLog && <p className="tag tag--sig self-start">Drift charts show sample data from the guided demo</p>}
 
       {signs.length === 0 ? (
-        <div className="card grid place-items-center gap-3 p-8 text-center">
-          <span aria-hidden className="text-[3rem]">✋</span>
-          <p className="max-w-md">
-            Every person moves differently, so GestureTalk learns <b>your own</b> signs. Start with <b>Yes</b>, <b>No</b> and <b>Help</b> — each takes about 20 seconds to teach.
+        <div className="card grid justify-items-start gap-4 p-8">
+          <Icon name="w-signs" className="text-[40px] text-[var(--ink-2)]" />
+          <p className="max-w-xl text-[17px] leading-relaxed text-[var(--ink-2)]">
+            Every person moves differently, so GestureTalk learns <b className="text-[var(--ink)]">{first}’s own</b> signs. Start with <b className="text-[var(--ink)]">Yes</b>, <b className="text-[var(--ink)]">No</b> and <b className="text-[var(--ink)]">Help</b>: each takes about 20 seconds to teach.
           </p>
-          <button type="button" className="key key--accent px-6 py-3" onClick={() => (active.calibrated ? setAdding(true) : setCalibrating(true))}>Teach the first sign</button>
+          <button type="button" className="btn btn--ink" onClick={teach}>Teach the first sign</button>
         </div>
       ) : (
-        <ul className="grid gap-2 sm:grid-cols-2">
-          {signs.map((s) => {
-            const r = report[s.id];
-            const acc = r && r.total ? Math.round((100 * r.correct) / r.total) : null;
-            const worst = r && Object.entries(r.confusedWith).sort((a, b) => b[1] - a[1])[0];
-            return (
-              <li key={s.id} data-sign={s.output} className={`card grid gap-2 p-3 ${s.urgent ? 'border-[var(--urgent)]' : ''}`}>
-                <div className="flex items-start gap-2">
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[1.1em] font-bold break-words">{s.output}</p>
-                    <p className="text-[0.8em] text-[var(--muted)]">
-                      {ACTION_LABEL[s.action]}{s.instant && s.action === 'say' ? ' · speaks instantly' : ''} · {s.samples.length} samples
-                    </p>
-                  </div>
-                  <Quality acc={acc} samples={s.samples.length} />
-                </div>
-                <Drift days={signLog[s.id] ?? []} today={today} big={sampleLog} onRerecord={() => setRecording({ sign: s, replace: true })} />
-                {worst && acc != null && acc < 100 && (
-                  <p className="rounded-lg bg-[var(--tint-feel)] px-2 py-1 text-[0.8em]">
-                    Sometimes read as {worst[0] === '(not recognised)' ? 'nothing' : `“${nameOf(worst[0])}”`} — add practice or make it more distinct.
-                  </p>
-                )}
-                <div className="grid grid-cols-3 gap-2 text-[0.85em]">
-                  <button type="button" className="key py-2" onClick={() => setRecording({ sign: s, replace: false })}>{s.samples.length ? '＋ Practice' : 'Record'}</button>
-                  {s.action === 'say' ? (
-                    <button type="button" className="key py-2" aria-pressed={s.instant} onClick={() => updateSign(s.id, { instant: !s.instant })}>
-                      {s.instant ? 'Instant ✓' : 'Instant off'}
+        <div className="signs-body">
+          <section aria-label="Signs" className="card signs-tbl">
+            <div className="signs-th" aria-hidden>
+              <span>Sign · says</span><span>Taught</span><span>14 days</span><span className="text-right">Today</span><span className="text-right">Status</span>
+            </div>
+            <ul>
+              {shown.map((s) => {
+                const t = trendOf(s);
+                const days = daysOf(signLog[s.id] ?? [], today);
+                const todayScore = days[13].score;
+                const o = otherLangs(s.output, settings.lang)[0];
+                const isSel = sel?.id === s.id;
+                return (
+                  <li key={s.id} data-sign={s.output} className={`signs-row ${t.status === 'harder' ? 'harder' : ''} ${isSel ? 'sel' : ''}`}>
+                    <button type="button" className="signs-name" aria-pressed={isSel} aria-label={`${s.output}: show details`} onClick={() => setPicked(s.id)}>
+                      <b>{s.output}</b>
+                      {t.status === 'harder' && <span className="eyebrow text-[var(--signal-ink)]">Getting harder to make</span>}
+                      {o && <span lang={o.lang} className={`signs-o ${o.lang === 'ta' ? 'f-ta' : o.lang === 'hi' ? 'f-hi' : ''}`}>{o.text}</span>}
                     </button>
-                  ) : <span />}
-                  <button type="button" className="key key--ghost py-2" onClick={() => confirm(`Delete “${s.output}”?`) && removeSign(s.id)}>Delete</button>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+                    <span className="signs-in">
+                      <span className="ic" aria-hidden><Icon name={s.urgent ? 'w-bell' : 'w-glove'} /></span>
+                      <span className="min-w-0">
+                        <span className="block truncate text-[15px]">{ACTION_LABEL[s.action]}</span>
+                        <span className="block text-[12.5px] text-[var(--ink-3)]">{s.samples.length} samples · since {new Date(s.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</span>
+                      </span>
+                    </span>
+                    <Spark days={days} status={t.status} />
+                    <span className={`signs-today ${t.status === 'harder' ? 'text-[var(--signal-ink)]' : ''}`}>{todayScore ?? '—'}</span>
+                    <span className="flex justify-end">
+                      {t.status === 'harder' ? (
+                        <button type="button" className="btn btn--ink signs-rr" onClick={() => setRecording({ sign: s, replace: true })}>
+                          <Icon name="w-undo" /> Re-record
+                        </button>
+                      ) : (
+                        <span className="tag">{!s.samples.length ? 'Not taught' : t.status === 'not-enough' ? 'New' : t.status === 'easier' ? 'Easier' : 'Steady'}</span>
+                      )}
+                    </span>
+                  </li>
+                );
+              })}
+              {!shown.length && <li className="p-6 text-[var(--ink-2)]">Nothing here.</li>}
+            </ul>
+          </section>
+          {sel && (
+            <Detail
+              key={sel.id}
+              sign={sel}
+              days={daysOf(signLog[sel.id] ?? [], today)}
+              log={signLog[sel.id] ?? []}
+              acc={report[sel.id]?.total ? Math.round((100 * report[sel.id].correct) / report[sel.id].total) : null}
+              confused={report[sel.id] ? Object.entries(report[sel.id].confusedWith).sort((a, b) => b[1] - a[1])[0]?.[0] : undefined}
+              nameOf={(id) => signs.find((x) => x.id === id)?.output ?? id}
+              who={first}
+              onRerecord={() => setRecording({ sign: sel, replace: true })}
+              onPractice={() => setRecording({ sign: sel, replace: false })}
+              onInstant={() => updateSign(sel.id, { instant: !sel.instant })}
+              onDelete={() => confirm(`Delete “${sel.output}”?`) && removeSign(sel.id)}
+              goLook={goLook}
+            />
+          )}
+        </div>
       )}
 
-      <p className="text-[0.82em] text-[var(--muted)]">
-        Self-test: each recorded attempt is checked against the others. Signs below 80% need more practice or a more distinct movement.
-        As abilities change, add new practice — older samples are replaced automatically, and with “learn from use” on, recognised signs keep teaching the glove.
-        The small chart under each sign shows the last 14 days: each bar is how far that day’s attempts were from the taught sign (the dashed line is where a sign is refused). Only daily counts are kept, never the movements.
+      <p className="text-[13px] leading-relaxed text-[var(--ink-3)]">
+        Match score: 100 is made exactly as taught; below 50 a sign is refused. Self-test checks each recorded attempt against the others.
+        Only daily counts are kept, never the movements. As abilities change, re-record: older samples are replaced.
       </p>
 
       {adding && <AddSign existing={signs} onCreate={create} onClose={() => setAdding(false)} />}
@@ -131,51 +177,100 @@ export function SignsView() {
   );
 }
 
-/**
- * Ability drift for one sign: a 14-day sparkline of how close each day's attempts came to
- * the taught examples (taller = further away, nearer to being refused), and a nudge to
- * practise again when the sign is getting harder to make.
- */
-function Drift({ days, today, big, onRerecord }: { days: DayStat[]; today: string; big?: boolean; onRerecord: () => void }) {
-  const trend = signTrend(days);
-  if (!days.length) return null;
-  const series = dailySeries(days, today, 14);
-  const label =
-    trend.status === 'harder' ? 'Getting harder to make'
-    : trend.status === 'easier' ? 'Getting easier'
-    : trend.status === 'steady' ? `Steady over ${trend.days} days`
-    : 'Trend shows after a few days of use';
+type Day = { day: string; score: number | null; misses: number; n: number };
+
+function Spark({ days, status }: { days: Day[]; status: string }) {
+  const pts = days.map((d, i) => (d.score == null ? null : [i * (200 / 13), 32 - ((d.score - 40) / 60) * 30] as const));
+  const have = pts.filter((p): p is readonly [number, number] => !!p);
+  if (have.length < 2) return <span className="eyebrow">{have.length ? 'Collecting · 1 day' : 'No use yet'}</span>;
+  const col = status === 'harder' ? 'var(--signal-ink)' : 'var(--ink-2)';
+  const last = have[have.length - 1];
   return (
-    <div className="grid gap-1.5">
-      <div className="flex items-end gap-2">
-        <svg viewBox="0 0 70 20" className={`shrink-0 ${big ? 'h-14 w-[196px]' : 'h-5 w-[70px]'}`} role="img" aria-label={`Last 14 days: ${label}`}>
-          <line x1="0" y1="10" x2="70" y2="10" stroke="var(--line)" strokeDasharray="2 2" />
-          {series.map((v, i) =>
-            v == null ? null : (
-              <rect key={i} x={i * 5 + 0.5} y={20 - Math.min(20, v * 10)} width="4" height={Math.max(1, Math.min(20, v * 10))} rx="1"
-                fill={v >= 0.85 ? 'var(--urgent)' : v >= 0.6 ? 'var(--focus)' : 'var(--yes)'} />
-            ),
-          )}
-        </svg>
-        <span className={`text-[0.8em] ${trend.status === 'harder' ? 'font-semibold text-[var(--urgent)]' : 'text-[var(--muted)]'}`}>{label}</span>
-      </div>
-      {trend.status === 'harder' && (
-        <div className="flex items-center gap-2 rounded-lg bg-[var(--tint-pain)] px-2 py-1.5 text-[0.8em]">
-          <span className="flex-1">
-            Lately this sign comes out further from how it was taught{trend.recentMissRate >= 0.2 ? `, and ${Math.round(trend.recentMissRate * 100)}% of tries were refused` : ''}. Re-record it the way it is made now?
-          </span>
-          <button type="button" className="key shrink-0 px-3 py-1.5" onClick={onRerecord}>Re-record</button>
-        </div>
-      )}
-    </div>
+    <svg viewBox="-2 0 206 36" className="h-9 w-full max-w-[206px]" role="img" aria-label={`Last 14 days, ${status === 'harder' ? 'getting harder' : status}`}>
+      <line x1="0" y1={32 - (10 / 60) * 30} x2="200" y2={32 - (10 / 60) * 30} stroke="var(--line-2)" strokeDasharray="2 3" />
+      <polyline points={have.map((p) => p.join(',')).join(' ')} fill="none" stroke={col} strokeWidth="1.6" strokeLinejoin="round" />
+      <circle cx={last[0]} cy={last[1]} r="3" fill={col} />
+    </svg>
   );
 }
 
-function Quality({ acc, samples }: { acc: number | null; samples: number }) {
-  if (samples === 0) return <span className="rounded-full bg-[var(--tint-feel)] px-2 py-1 text-[0.75em] font-bold">Not taught</span>;
-  if (acc == null) return <span className="rounded-full bg-[var(--surface-2)] px-2 py-1 text-[0.75em] font-bold">Needs 2+</span>;
-  const tone = acc >= 80 ? 'bg-[var(--yes)] text-white' : acc >= 50 ? 'bg-[var(--focus)] text-black' : 'bg-[var(--urgent)] text-white';
-  return <span className={`rounded-full px-2 py-1 text-[0.75em] font-bold tabular-nums ${tone}`}>{acc}%</span>;
+function Detail({ sign, days, log, acc, confused, nameOf, who, onRerecord, onPractice, onInstant, onDelete, goLook }: {
+  sign: Sign; days: Day[]; log: DayStat[]; acc: number | null; confused?: string; nameOf: (id: string) => string; who: string;
+  onRerecord: () => void; onPractice: () => void; onInstant: () => void; onDelete: () => void; goLook: () => void;
+}) {
+  const { settings } = useApp();
+  const t = signTrend(log);
+  const o = otherLangs(sign.output, settings.lang)[0];
+  const today = days[13];
+  const base = t.baseline ? score(t.baseline) : null;
+  const W = 520, H = 220, x = (i: number) => 34 + i * ((W - 44) / 13), y = (v: number) => 10 + ((100 - v) / 50) * (H - 60);
+  const pts = days.map((d, i) => (d.score == null ? null : ([x(i), y(Math.max(50, d.score))] as const)));
+  const have = pts.filter((p): p is readonly [number, number] => !!p);
+  const label = t.status === 'harder' ? 'Getting harder to make' : t.status === 'easier' ? 'Getting easier' : t.status === 'steady' ? 'Steady' : 'Not enough use yet';
+
+  return (
+    <section aria-label={`${sign.output}: details`} className="card signs-det">
+      <div className="flex items-center justify-between gap-2">
+        <span className={`tag ${t.status === 'harder' ? 'tag--sig' : ''}`}><Icon name="w-pulse" /> {label}</span>
+        <span className="eyebrow">{sign.instant ? 'Speaks instantly' : ACTION_LABEL[sign.action]}</span>
+      </div>
+      <div>
+        <h2 className="signs-h">{sign.output}</h2>
+        {o && <p lang={o.lang} className={`mt-1 text-[22px] font-medium text-[var(--ink-2)] ${o.lang === 'ta' ? 'f-ta' : o.lang === 'hi' ? 'f-hi' : ''}`}>{o.text}</p>}
+      </div>
+      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label={`Match score over 14 days: ${label}`}>
+        {[100, 90, 80, 70, 60, 50].map((v) => (
+          <g key={v}>
+            <line x1="34" x2={W - 10} y1={y(v)} y2={y(v)} stroke={v === 50 ? 'var(--ink)' : 'var(--line)'} strokeDasharray={v === 50 ? '4 4' : undefined} />
+            <text x="0" y={y(v) + 4} className="signs-ax">{v}</text>
+          </g>
+        ))}
+        <text x="40" y={y(50) - 6} className="signs-ax">REFUSED BELOW 50</text>
+        {have.length > 1 && <polyline points={have.map((p) => p.join(',')).join(' ')} fill="none" stroke="var(--ink)" strokeWidth="2" />}
+        {pts.map((p, i) => p && <circle key={i} cx={p[0]} cy={p[1]} r={i === 13 ? 6 : 4} fill={days[i].score != null && days[i].score! < 75 ? 'var(--signal)' : 'var(--card)'} stroke="var(--ink)" strokeWidth="1.6" />)}
+        {days.map((d, i) => (
+          <g key={`m${i}`}>
+            {[0, 1, 2].map((k) => <rect key={k} x={x(i) - 5} y={H - 40 + k * 6} width="10" height="4" rx="1" fill={k < Math.min(3, d.misses) ? 'var(--signal)' : 'var(--line)'} />)}
+          </g>
+        ))}
+        <text x="0" y={H - 32} className="signs-ax">MISS</text>
+        <text x="34" y={H - 4} className="signs-ax">{shortDate(days[0].day)}</text>
+        <text x={W - 10} y={H - 4} textAnchor="end" className="signs-ax">Today</text>
+      </svg>
+      <div className="signs-kpis">
+        <div><b className="mono">{today.score ?? '—'}{today.score != null && base != null && <small className={today.score < base ? 'text-[var(--signal-ink)]' : ''}> {today.score - base >= 0 ? '+' : ''}{today.score - base}</small>}</b><span>Match today</span></div>
+        <div><b className="mono">{sign.samples.length} / 8</b><span>Samples kept</span></div>
+        <div><b className="mono">{today.misses} / {today.n}</b><span>Missed today</span></div>
+      </div>
+      {t.status === 'harder' ? (
+        <p className="signs-nudge">
+          <Icon name="w-info" className="mt-0.5 shrink-0 text-[20px] text-[var(--signal-ink)]" />
+          <span>
+            Lately this sign comes out further from how it was taught{t.recentMissRate >= 0.2 ? `, and ${Math.round(t.recentMissRate * 100)}% of tries were refused` : ''}. <b>Re-record it with {who}</b>, or offer it on Look to choose. Nothing changes until a carer agrees.
+          </span>
+        </p>
+      ) : (
+        <p className="signs-nudge">
+          <Icon name="w-info" className="mt-0.5 shrink-0 text-[20px] text-[var(--ink-2)]" />
+          <span>
+            {acc == null ? 'Record at least two samples for the self-test.' : `Self-test ${acc}%.`}
+            {confused && acc != null && acc < 100 ? ` Sometimes read as ${confused === '(not recognised)' ? 'nothing' : `“${nameOf(confused)}”`}: add practice or make it more distinct.` : ''}
+          </span>
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="chip" onClick={onPractice}>{sign.samples.length ? '＋ Practice' : 'Record'}</button>
+        {sign.action === 'say' && (
+          <button type="button" className="chip" aria-pressed={sign.instant} onClick={onInstant}>{sign.instant ? 'Instant ✓' : 'Instant off'}</button>
+        )}
+        <button type="button" className="chip" onClick={onDelete}>Delete</button>
+      </div>
+      <div className="signs-acts">
+        <button type="button" className="btn btn--ink" onClick={onRerecord}><Icon name="w-undo" /> Re-record now</button>
+        <button type="button" className="btn btn--out" onClick={goLook}><Icon name="w-look" /> Use eyes instead</button>
+      </div>
+    </section>
+  );
 }
 
 function AddSign({ existing, onCreate, onClose }: {

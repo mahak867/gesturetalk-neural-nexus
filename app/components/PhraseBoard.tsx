@@ -3,32 +3,32 @@
 import { useApp } from '../hooks/useApp';
 import type { Board, Phrase } from '../lib/vocab';
 import { tapPhrase } from '../lib/translate';
-import { Key, type KeyVariant } from './Key';
-
-const TINT: Record<string, KeyVariant> = { needs: 'tint-needs', feel: 'tint-feel', talk: 'tint-talk' };
+import { Key } from './Key';
 
 export function PhraseBoard({ board }: { board: Board }) {
   const { settings, say, setMessage } = useApp();
-  const tint = TINT[board.id] ?? 'default';
+  const lang = settings.lang;
+  const others = (['ta', 'hi', 'en'] as const).filter((l) => l !== lang);
 
   const choose = (ph: Phrase) => {
-    const text = ph.text[settings.lang];
+    const text = ph.text[lang];
     setMessage((m) => tapPhrase(m, text, settings.speakOnTap, ph.urgent).message);
     if (tapPhrase('', text, settings.speakOnTap, ph.urgent).speak) say(text, { urgent: ph.urgent });
   };
 
   return (
-    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
-      {board.phrases.map((ph) => (
-        <Key
-          key={ph.id}
-          label={ph.text[settings.lang]}
-          variant={ph.urgent ? 'urgent' : tint}
-          className="flex min-h-[7.25em] flex-col items-center justify-center gap-2 px-2 py-3 text-center text-[1.02em] leading-tight"
-          onActivate={() => choose(ph)}
-        >
-          <span aria-hidden className="text-[2.2em] leading-none">{ph.icon}</span>
-          <span>{ph.text[settings.lang]}</span>
+    <div className="phr-grid">
+      {board.phrases.map((ph, i) => (
+        <Key key={ph.id} label={ph.text[lang]} className={`phr ${ph.urgent ? 'phr--urgent' : ''}`} onActivate={() => choose(ph)}>
+          <span className="phr-top">
+            <span className="mono">{String(i + 1).padStart(2, '0')}</span>
+            <span aria-hidden className="phr-ic">{ph.icon}</span>
+          </span>
+          <span className="block">
+            <b lang={lang} className={`phr-t ${lang === 'ta' ? 'f-ta' : lang === 'hi' ? 'f-hi' : ''}`}>{ph.text[lang]}</b>
+            <span lang={others[0]} className={`phr-o ${others[0] === 'ta' ? 'f-ta' : others[0] === 'hi' ? 'f-hi' : ''}`}>{ph.text[others[0]]}</span>
+          </span>
+          {ph.urgent && <span className="phr-flag">Alerts the nurse</span>}
         </Key>
       ))}
     </div>

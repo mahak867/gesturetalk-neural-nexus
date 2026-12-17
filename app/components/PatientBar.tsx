@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../hooks/useApp';
+import { useProfiles } from '../hooks/useProfiles';
 import { LANGS, pick, QUICK, type Lang } from '../lib/vocab';
 import { Icon } from './Icon';
 import { Logo, Ring } from './Ring';
@@ -13,11 +14,15 @@ const HOLD_MS = 1000;
  * The 76 px patient bar on every screen: who is in this bed, their nurse, the language,
  * the time and Help. Bed details come from Settings and are labelled "sample" until edited.
  */
-export function PatientBar({ night }: { night: boolean }) {
+export function PatientBar({ night, onPerson }: { night: boolean; onPerson: () => void }) {
   const { settings, setSettings } = useApp();
+  const { active } = useProfiles();
   const w = settings.ward;
   const now = useClock();
-  const name = [w.name, w.age].filter(Boolean).join(', ');
+  // A named sign profile (not the default "Patient") is who is signing now; otherwise the bed's patient.
+  const person = active && active.name !== 'Patient' ? active.name : '';
+  const short = person || w.name;
+  const name = person || [w.name, w.age].filter(Boolean).join(', ');
 
   return (
     <header className="pbar">
@@ -29,16 +34,16 @@ export function PatientBar({ night }: { night: boolean }) {
           <span className="eyebrow">{w.unit}</span>
           <b>BED {w.bed}</b>
         </div>
-        <div className="pbar-pt">
+        <button type="button" className="pbar-pt" aria-label={`Person: ${short}. Change in settings`} onClick={onPerson}>
           <span className="n">
             <span className="max-[899px]:hidden">{name}</span>
-            <span className="min-[900px]:hidden">{w.name}</span>
+            <span className="min-[900px]:hidden">{short}</span>
           </span>
           <span className="s">
             <span className="max-[899px]:hidden">{w.notes}</span>
             <span className="min-[900px]:hidden">{w.unit} · Bed {w.bed}</span>
           </span>
-        </div>
+        </button>
         {settings.wardSample && <span className="tag pbar-wide" title="Sample bed details: change them in Settings">Sample</span>}
         {w.nurse && (
           <span className="chip pbar-wide">

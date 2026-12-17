@@ -127,7 +127,8 @@ export const PAIN_LEVELS: { level: number; face: string; text: Text }[] = [
 
 /** Build the sentence spoken from the pain board. Level >= 6 is treated as urgent. */
 export function painSentence(lang: Lang, level: number, partId?: string): { text: string; urgent: boolean } {
-  const lvl = PAIN_LEVELS.find((l) => l.level === level) ?? PAIN_LEVELS[0];
+  // Any number between the steps reads as the nearest step at or below it (7 → "bad pain").
+  const lvl = [...PAIN_LEVELS].reverse().find((l) => l.level <= level) ?? PAIN_LEVELS[0];
   const part = BODY_PARTS.find((b) => b.id === partId);
   let text: string;
   if (lang === 'ta') {

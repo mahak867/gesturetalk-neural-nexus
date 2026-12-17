@@ -30,8 +30,13 @@ export function usePatientFirstName(): string {
   return full.split(/\s+/)[0];
 }
 
-/** Questions and answers from this visit, newest first (kept in memory only). */
-const earlier: { at: number; q: string; a: string }[] = [];
+type Asked = { at: number; q: string; a: string };
+/** Questions and answers from this visit, newest first (kept in memory only, never stored). */
+let earlierStore: Asked[] = [];
+function remember(q: string, a: string): Asked[] {
+  earlierStore = [{ at: Date.now(), q, a }, ...earlierStore].slice(0, 6);
+  return earlierStore;
+}
 
 const ABOUT: Record<Intent, string> = {
   painLevel: 'pain, how much', painWhere: 'pain, where', pain: 'pain', breathing: 'breathing', drink: 'drink',
@@ -57,7 +62,7 @@ function ListenBody({ onMore }: { onMore?: (board: More) => void }) {
   const [question, setQuestion] = useState('');
   const [heardAt, setHeardAt] = useState(0);
   const [typed, setTyped] = useState('');
-  const [, setLogTick] = useState(0);
+  const [earlier, setEarlier] = useState<Asked[]>(() => earlierStore);
   const ask = (q: string) => {
     setQuestion(q);
     setHeardAt(Date.now());
@@ -95,11 +100,7 @@ function ListenBody({ onMore }: { onMore?: (board: More) => void }) {
 
   const answer = (text: string) => {
     say(text);
-    if (question) {
-      earlier.unshift({ at: Date.now(), q: question, a: text });
-      earlier.length = Math.min(earlier.length, 6);
-      setLogTick((n) => n + 1);
-    }
+    if (question) setEarlier(remember(question, text));
     setQuestion('');
   };
   const extra = ai.filter((a) => !suggestion?.replies.some((r) => r.text.toLowerCase() === a.toLowerCase()));

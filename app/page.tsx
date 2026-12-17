@@ -85,6 +85,8 @@ function Shell() {
     root.style.fontSize = `${settings.scale * 100}%`;
     root.dataset.contrast = settings.highContrast ? 'high' : 'normal';
     root.classList.toggle('night', night && !settings.highContrast);
+    // The body map (and anything else) follows the app's own day / night look, not the OS.
+    root.dataset.theme = night || settings.highContrast ? 'night' : 'day';
     root.lang = settings.lang;
     document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', night ? '#0d1013' : '#f2eee5'));
   }, [settings.scale, settings.highContrast, settings.lang, night]);
@@ -98,7 +100,7 @@ function Shell() {
 
   return (
     <div className={`ward-app ${tab === 'look' ? 'ward-app--full' : ''}`}>
-      <PatientBar night={night} />
+      <PatientBar night={night} onPerson={() => setTab('settings')} />
 
       <nav aria-label="Main" className="rail">
         {TABS.map((x, i) => (

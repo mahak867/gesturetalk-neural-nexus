@@ -21,27 +21,30 @@ export function ProfilesPanel() {
   };
 
   return (
-    <section className="card grid gap-3 p-4">
-      <h2 className="text-[1.1em] font-bold">People</h2>
-      <div className="grid gap-2">
+    <section aria-label="People" className="set-g">
+      <div className="set-gh">
+        <h2 className="set-gt">People on this device</h2>
+      </div>
+      <div className="card set-card">
+      <div className="set-people">
         {profiles.map((p) => (
           <button
             key={p.id}
             type="button"
             aria-pressed={p.id === active.id}
-            className={`key flex items-center justify-between px-4 py-3 text-left ${p.id === active.id ? 'key--selected' : ''}`}
+            className={`key flex items-center justify-between px-4 py-3 text-left ${p.id === active.id ? 'key--yes' : ''}`}
             onClick={() => select(p.id)}
           >
             <span>{p.name}</span>
-            <span className="text-[0.8em] font-medium">{p.signs.length} signs</span>
+            <span className="font-mono text-[13px]">{p.signs.length} signs</span>
           </button>
         ))}
       </div>
 
-      <label className="grid gap-1">
-        <span className="text-[0.9em] font-semibold">Name of {active.name === 'Patient' ? 'this person' : active.name}</span>
+      <label className="set-row">
+        <span className="set-l">Name of {active.name === 'Patient' ? 'this person' : active.name}</span>
         <input
-          className="min-h-12 rounded-xl border-[1.5px] border-[var(--line)] bg-[var(--surface-2)] px-3"
+          className="set-in"
           value={active.name}
           maxLength={40}
           onChange={(e) => update({ name: e.target.value })}
@@ -49,7 +52,7 @@ export function ProfilesPanel() {
       </label>
 
       <form
-        className="flex gap-2"
+        className="flex gap-2 border-t border-[var(--line)] py-4"
         onSubmit={(e) => {
           e.preventDefault();
           if (!name.trim()) return;
@@ -58,7 +61,8 @@ export function ProfilesPanel() {
         }}
       >
         <input
-          className="min-h-12 min-w-0 flex-1 rounded-xl border-[1.5px] border-[var(--line)] bg-[var(--surface-2)] px-3"
+          className="set-in flex-1"
+          aria-label="Add another person"
           placeholder="Add another person"
           value={name}
           maxLength={40}
@@ -67,7 +71,7 @@ export function ProfilesPanel() {
         <button type="submit" className="key px-4">Add</button>
       </form>
 
-      <div className="grid grid-cols-3 gap-2 text-[0.9em]">
+      <div className="set-btns border-t border-[var(--line)] py-4">
         <button type="button" className="key py-3" onClick={download}>Back up</button>
         <button type="button" className="key py-3" onClick={() => file.current?.click()}>Restore</button>
         <button
@@ -95,8 +99,9 @@ export function ProfilesPanel() {
           }
         }}
       />
-      {msg && <p role="status" className="text-[0.9em]">{msg}</p>}
-      <p className="text-[0.8em] text-[var(--muted)]">A backup file holds this person’s calibration and signs — keep it safe, and use it to move to a new phone or tablet.</p>
+      {msg && <p role="status" className="pb-3 text-[14px]">{msg}</p>}
+      <p className="set-h pb-4">A backup file holds this person’s calibration and signs — keep it safe, and use it to move to a new phone or tablet.</p>
+      </div>
     </section>
   );
 }

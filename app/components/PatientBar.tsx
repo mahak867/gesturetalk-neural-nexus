@@ -56,7 +56,7 @@ export function PatientBar({ night, onPerson }: { night: boolean; onPerson: () =
           </span>
         )}
       </div>
-      <div className="seg" role="group" aria-label="Language">
+      <div className="seg" role="group" aria-label="Speak in">
         {LANGS.map((l) => (
           <button
             key={l.id}

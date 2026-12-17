@@ -118,14 +118,14 @@ export function SignsView({ goLook }: { goLook: () => void }) {
                   <li key={s.id} data-sign={s.output} className={`signs-row ${t.status === 'harder' ? 'harder' : ''} ${isSel ? 'sel' : ''}`}>
                     <button type="button" className="signs-name" aria-pressed={isSel} aria-label={`${s.output}: show details`} onClick={() => setPicked(s.id)}>
                       <b>{s.output}</b>
-                      {t.status === 'harder' && <span className="eyebrow text-[var(--signal-ink)]">Getting harder to make</span>}
+                      {t.status === 'harder' && <span className="eyebrow whitespace-nowrap text-[var(--signal-ink)]">Getting harder</span>}
                       {o && <span lang={o.lang} className={`signs-o ${o.lang === 'ta' ? 'f-ta' : o.lang === 'hi' ? 'f-hi' : ''}`}>{o.text}</span>}
                     </button>
                     <span className="signs-in">
                       <span className="ic" aria-hidden><Icon name={s.urgent ? 'w-bell' : 'w-glove'} /></span>
                       <span className="min-w-0">
-                        <span className="block truncate text-[15px]">{ACTION_LABEL[s.action]}</span>
-                        <span className="block text-[12.5px] text-[var(--ink-3)]">{s.samples.length} samples · since {new Date(s.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</span>
+                        <span className="block truncate text-[15px]" title={ACTION_LABEL[s.action]}>{s.samples.length} samples</span>
+                        <span className="block text-[12.5px] text-[var(--ink-3)]">since {new Date(s.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</span>
                       </span>
                     </span>
                     <Spark days={days} status={t.status} />

@@ -80,7 +80,7 @@ const check = (ok, msg) => { console.log(`${ok ? '✓' : '✗'} ${msg}`); if (!o
   await teach('water', 'Point');
   await teach('next', 'Wave', 'next');
 
-  await btn('Translate').click();
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Talk', exact: true }).click();
   await perform('Thumb up');
   check((await lastStatus()).includes('Yes'), 'thumb up → "Yes"');
   await perform('Thumb down');
@@ -99,7 +99,7 @@ const check = (ok, msg) => { console.log(`${ok ? '✓' : '✗'} ${msg}`); if (!o
   check(history.map((h) => h.text).join('|').includes('Yes'), 'spoken messages are kept in history');
 
   // A tapped phrase tile is spoken and shown in the message bar, so Speak and Show act on it.
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Board' }).click();
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Boards', exact: true }).click();
   await btn('I want water').click();
   const bar = page.locator('section[aria-label=Message] output');
   check((await bar.innerText()) === 'I want water', 'a tapped phrase appears in the message bar');
@@ -118,24 +118,25 @@ const check = (ok, msg) => { console.log(`${ok ? '✓' : '✗'} ${msg}`); if (!o
 
   // History follows the language (Tamil too).
   await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Settings' }).click();
-  await page.getByLabel('Language').selectOption('ta');
+  await page.getByLabel('Language', { exact: true }).selectOption('ta');
   await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'வரலாறு' }).click();
   check(await page.getByText('மீண்டும் சொல்ல ஒரு வரியைத் தொடுங்கள்.').isVisible(), 'History is in Tamil when the app is');
   await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'அமைப்புகள்' }).click();
-  await page.getByLabel('Language').selectOption('en');
+  await page.getByLabel('Language', { exact: true }).selectOption('en');
 
   // Help must be one tap away on every screen, not only where the quick answers are.
-  for (const screen of ['Translate', 'Signs', 'Board', 'History', 'Settings']) {
-    await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: screen }).click();
+  for (const screen of ['Talk', 'Signs', 'Boards', 'History', 'Settings']) {
+    await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: screen, exact: true }).click();
     await noOverflow(screen);
     if (screen === 'Settings') await axe('settings');
-    await btn('Call for help now').click();
+    // A pointer has to hold Help for a second, so a brushed screen doesn't call the nurse.
+    await btn('Call for help now').click({ delay: 1200 });
     const raised = await page.getByRole('alertdialog').isVisible();
     await page.getByText('I’m here').click();
     check(raised, `Help works in one tap from ${screen}`);
   }
 
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Board' }).click();
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Boards', exact: true }).click();
   await page.evaluate(() => document.activeElement && document.activeElement.blur());
   await perform('Wave');
   const focused = await page.evaluate(() => document.activeElement && document.activeElement.hasAttribute('data-scan'));
@@ -248,7 +249,7 @@ async function walkGuidedDemo(browser, axeFor) {
 
   await page.keyboard.press('Escape');
   check((await tour.count()) === 0, 'Esc ends the guided demo');
-  check(await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Board' }).isVisible(), 'ending the demo restores English');
+  check(await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Boards', exact: true }).isVisible(), 'ending the demo restores English');
   check(!(await page.getByRole('button', { name: /^Person: Demo patient/ }).count()), 'ending the demo removes the demo patient');
   const asks = await page.evaluate(() => window.__mediaAsks);
   check(asks === 0, `the guided demo never asks for the camera or microphone (${asks} requests)`);

@@ -225,7 +225,7 @@ function StepPlayer({ id, api }: { id: TourStepId; api: React.RefObject<Api> }) 
             <li key={i} className="fade-in flex items-start gap-1.5">
               <Icon
                 name={l.tone === 'ok' ? 'circle-check' : l.tone === 'no' ? 'triangle-alert' : 'circle'}
-                className={`mt-0.5 shrink-0 ${l.tone === 'ok' ? 'text-[var(--yes)]' : l.tone === 'no' ? 'text-[var(--urgent)]' : 'text-[var(--muted)]'}`}
+                className={`mt-0.5 shrink-0 ${l.tone === 'ok' ? 'text-[var(--yes)]' : l.tone === 'no' ? 'text-[var(--alarm-ink)]' : 'text-[var(--muted)]'}`}
               />
               <span>{l.text}</span>
             </li>

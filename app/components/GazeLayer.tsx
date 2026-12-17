@@ -229,7 +229,7 @@ export function GazePointer({ model, onRecalibrate, onStop, source, select }: {
         />
       </svg>
       {!source && <div className="fixed bottom-[calc(var(--nav-h)+env(safe-area-inset-bottom)+0.5rem)] left-1/2 z-[62] flex -translate-x-1/2 items-center gap-1 rounded-full border-[1.5px] border-[var(--line)] bg-[var(--surface)] p-1 pl-3 text-[0.85em] shadow-[var(--shadow-lg)]">
-        <Icon name="eye" className={seen ? 'text-[var(--accent)]' : 'text-[var(--urgent)]'} />
+        <Icon name="eye" className={seen ? 'text-[var(--accent)]' : 'text-[var(--alarm-ink)]'} />
         <span role="status" className="px-1 font-semibold">
           {seen
             ? (select ?? settings.gazeSelect) === 'blink'
@@ -336,7 +336,7 @@ function GazeCalibration({ points, onDone, onCancel }: { points: 5 | 9; onDone: 
                   ? `${points} बिंदु दिखेंगे। हर बिंदु को देखते रहें जब तक वह छोटा न हो जाए। सिर स्थिर रखें।`
                   : `${points} dots will appear one at a time. Look at each dot until it shrinks. Keep your head as still as you comfortably can. About ${Math.round((points * (SETTLE_MS + COLLECT_MS)) / 1000)} seconds.`}
               </p>
-              <p role="status" className={`text-[0.9em] font-semibold ${seen ? 'text-[var(--yes)]' : 'text-[var(--urgent)]'}`}>
+              <p role="status" className={`text-[0.9em] font-semibold ${seen ? 'text-[var(--yes)]' : 'text-[var(--alarm-ink)]'}`}>
                 {seen ? (hi ? 'आँखें दिख रही हैं' : 'Eyes seen') : hi ? 'आँखें नहीं दिख रहीं' : 'Can’t see the eyes yet'}
               </p>
               <button type="button" className="key key--accent w-full py-4 text-[1.1em]" disabled={!seen} onClick={begin}>

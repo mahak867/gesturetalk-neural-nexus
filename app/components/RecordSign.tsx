@@ -97,7 +97,7 @@ export function RecordSign({ sign, onClose, replace = false }: { sign: Sign; onC
           <p className="eyebrow">{status === 'connected' ? 'Live · sensors on this device' : 'Not connected'}</p>
           {status !== 'connected' && <p role="alert" className="rounded-xl bg-[var(--signal-wash)] p-3">Connect the glove (or the demo glove) first.</p>}
           <div className="teach-glove">
-            <Glove3D live={live} height="h-[380px]" />
+            <Glove3D live={live} height="h-[300px]" />
             <Bends live={live} />
           </div>
           <DemoPad compact />
@@ -111,10 +111,7 @@ export function RecordSign({ sign, onClose, replace = false }: { sign: Sign; onC
             {o.map((x, i) => (
               <p key={x.lang} lang={x.lang} className={`${i ? 'text-[18px] text-[var(--ink-2)]' : 'text-[24px] font-semibold'} ${x.lang === 'ta' ? 'f-ta' : x.lang === 'hi' ? 'f-hi' : ''}`}>{x.text}</p>
             ))}
-            <p className="mt-3 text-[14px] leading-snug text-[var(--ink-2)]">
-              Start from a relaxed hand, make the sign, then hold it still or relax again. Any comfortable movement works; it need not be sign language.
-              {replace && ' These tries replace the old examples, so the sign follows how it is made now.'}
-            </p>
+            {replace && <p className="mt-3 text-[14px] leading-snug text-[var(--ink-2)]">These tries replace the old examples, so the sign follows how it is made now.</p>}
           </section>
 
           <section className="card teach-samples">

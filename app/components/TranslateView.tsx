@@ -1,98 +1,358 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../hooks/useApp';
 import { useGlove } from '../hooks/useGlove';
 import { useProfiles } from '../hooks/useProfiles';
-import { useTranslator } from '../hooks/useTranslator';
+import { useTranslator, type Recognition } from '../hooks/useTranslator';
+import type { LiveRef } from '../hooks/useSegments';
 import { activeFingers } from '../lib/sensors';
+import { otherLangs } from '../lib/phrasebook';
+import { LANGS, QUICK, pick, type Lang } from '../lib/vocab';
+import type { BoardSub } from './BoardView';
 import { DemoPad } from './DemoPad';
 import { Glove3D } from './Glove3D';
+import { GloveBar } from './GloveBar';
 import { Icon, type IconName } from './Icon';
 import { Key } from './Key';
-import { QuickBar } from './MessageBar';
-import { ListenPanel } from './ListenPanel';
+import { Ring } from './Ring';
 
-/** The main screen: sign with the glove, see and hear the translation. */
-export function TranslateView({ onShow, goSigns, onTour }: { onShow: () => void; goSigns: () => void; onTour?: () => void }) {
+/** A sign is accepted from this confidence up (recognizer.ts, classify): the notch on the ring. */
+const SPEAK_THRESHOLD = 0.15;
+const SEGMENTS = 12;
+
+type Props = {
+  onShow: () => void;
+  goSigns: () => void;
+  goHistory: () => void;
+  openBoard: (sub: BoardSub) => void;
+  onTour?: () => void;
+};
+
+/** Talk: sign with the hand, glove or face; see what was understood, then speak or show it. */
+export function TranslateView({ onShow, goSigns, goHistory, openBoard, onTour }: Props) {
   const { status, startDemo } = useGlove();
   const { active } = useProfiles();
-  const { sentence, tokens, last, live, undo, clear, speakSentence } = useTranslator();
-  const { settings } = useApp();
-  const hi = settings.lang === 'hi';
+  const { tokens, last, live, undo } = useTranslator();
   const connected = status === 'connected';
-  const ready = connected && !!active?.calibrated && (active?.signs.some((s) => s.samples.length > 0) ?? false);
+  const taught = !!active?.calibrated && (active?.signs.some((s) => s.samples.length > 0) ?? false);
+
+  // Esc (or the "Not this one" card) takes the last sign back out of the sentence.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || !tokens.length) return;
+      if (document.querySelector('[role=dialog],[role=alertdialog]')) return;
+      undo();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [tokens.length, undo]);
 
   return (
-    <div className="grid gap-3">
-      {/* What the person is saying — large, for everyone in the room. */}
-      <section aria-label="Translation" className="card grid gap-3 p-4">
-        <p aria-live="polite" className="min-h-[2.6em] text-[clamp(1.6rem,6vw,2.6rem)] font-extrabold leading-tight tracking-tight break-words">
-          {sentence || (
-            <span className="font-semibold text-[var(--muted)]">
-              {ready ? (hi ? 'इशारा कीजिए…' : 'Start signing…') : hi ? 'अनुवाद यहाँ दिखेगा' : 'The translation appears here'}
-            </span>
-          )}
-        </p>
-        <LastSign last={last} />
-        <div className="grid grid-cols-[2fr_1fr_1fr_1fr] gap-2">
-          {/* Re-keyed on each recognised sign so it nudges once: "you can say this now". */}
-          <Key
-            key={last?.sign ? last.at : 'speak'}
-            label="Speak sentence"
-            variant="accent"
-            className={`flex items-center justify-center gap-2 py-3.5 text-[1.05em] ${last?.sign ? 'nudge-once' : ''}`}
-            onActivate={speakSentence}
-          >
-            <Icon name="volume-2" className="text-[1.15em]" /> {hi ? 'बोलें' : 'Speak'}
-          </Key>
-          <ToolKey icon="presentation" label="Show to the other person" text={hi ? 'दिखाएँ' : 'Show'} onActivate={onShow} />
-          <ToolKey icon="undo-2" label="Undo last sign" text={hi ? 'वापस' : 'Undo'} dim={!tokens.length} onActivate={undo} />
-          <ToolKey icon="x" label="Clear sentence" text={hi ? 'साफ़' : 'Clear'} dim={!tokens.length} onActivate={clear} />
-        </div>
+    <div className="talk">
+      <Inputs goHistory={goHistory} />
+      <section aria-label="Recognition" className="card talk-rec">
+        {!connected ? (
+          <Setup
+            icon="w-glove"
+            title="Connect a hand, glove or face"
+            text="Turn on the camera or the glove. No hardware? The demo glove behaves like the real one."
+            action={{ label: 'Use demo glove', run: startDemo }}
+            secondary={onTour && { label: 'Guided tour', run: onTour }}
+          />
+        ) : !taught ? (
+          <Setup
+            icon="w-signs"
+            title={!active?.calibrated ? 'Calibrate and teach signs' : 'Teach the first signs'}
+            text="GestureTalk learns this person’s own signs. No sign language needed. Yes, No and Help take about a minute."
+            action={{ label: 'Go to Signs', run: goSigns }}
+          />
+        ) : (
+          <RecognitionStage last={last} live={live} onUndo={undo} canUndo={tokens.length > 0} />
+        )}
       </section>
-
-      <ListenPanel />
-
-      {!connected ? (
-        <Setup
-          icon="hand"
-          title="Connect the glove"
-          text="Tap “Connect glove” at the top. No glove yet? Try the demo glove — it behaves like the real one."
-          action={{ label: 'Use demo glove', run: startDemo }}
-          secondary={onTour && { label: 'Guided tour', run: onTour }}
-        />
-      ) : !active?.calibrated || !active.signs.some((s) => s.samples.length) ? (
-        <Setup
-          icon="hand-heart"
-          title={!active?.calibrated ? 'Calibrate and teach signs' : 'Teach the first signs'}
-          text="GestureTalk learns this person’s own signs — no sign language needed. Yes, No and Help take about a minute."
-          action={{ label: 'Go to Signs', run: goSigns }}
-        />
-      ) : null}
-
-      {connected && (
-        <section className="card p-4" aria-label="Glove sensors">
-          <Glove3D live={live} inactive={active ? activeFingers(active.calibration).map((a) => !a) : []} />
-        </section>
-      )}
-
-      <DemoPad />
-
-      <div>
-        <p className="mb-2 text-[0.82em] font-semibold text-[var(--muted)]">{hi ? 'या छूकर' : 'Or by touch'}</p>
-        <QuickBar />
-      </div>
+      <Side openBoard={openBoard} />
+      <Sentence onShow={onShow} />
     </div>
   );
 }
 
-function ToolKey({ icon, label, text, dim, onActivate }: { icon: IconName; label: string; text: string; dim?: boolean; onActivate: () => void }) {
+// ───────── left: what the app is watching ─────────
+
+function Inputs({ goHistory }: { goHistory: () => void }) {
+  const { status, source, battery, cameraMode, cameraVideo, tracking, bleSupported, cameraSupported, startCamera, startDemo, connectBle, disconnect } = useGlove();
+  const { active } = useProfiles();
+  const { live } = useTranslator();
+  const { settings, setSettings, history } = useApp();
+  const on = status === 'connected';
+  const handCam = on && source === 'camera' && cameraMode === 'hand';
+  const faceCam = on && source === 'camera' && cameraMode === 'face';
+  const glove = on && (source === 'ble' || source === 'demo');
+  const nSigns = active?.signs.filter((s) => s.samples.length).length ?? 0;
+  const today = new Date().toDateString();
+  const spoken = history.filter((h) => new Date(h.at).toDateString() === today).slice(0, 3);
+
+  const toggle = (want: boolean, run: () => void | Promise<void>) => {
+    if (!want) return disconnect();
+    if (on) disconnect();
+    void run();
+  };
+
   return (
-    <Key label={label} variant="soft" className={`flex flex-col items-center justify-center gap-1 py-2 ${dim ? 'key--dim' : ''}`} onActivate={onActivate}>
-      <Icon name={icon} className="text-[1.2em]" />
-      <span className="text-[0.72em]">{text}</span>
-    </Key>
+    <section aria-label="Inputs" className="card talk-in">
+      <div className="flex items-center justify-between gap-2">
+        <span className="eyebrow">{source === 'camera' && on ? 'Camera · skeleton only' : glove ? 'Glove · live sensors' : 'Input'}</span>
+        <span className="tag"><Icon name="w-lock" /> On device</span>
+      </div>
+
+      <div className="talk-feed">
+        {on && source === 'camera' && cameraVideo ? (
+          <CameraFeed video={cameraVideo} />
+        ) : on ? (
+          <Glove3D live={live} height="h-[200px]" inactive={active ? activeFingers(active.calibration).map((a) => !a) : []} />
+        ) : (
+          <div className="grid h-[200px] place-items-center rounded-[14px] bg-[var(--well)] px-6 text-center text-[13.5px] text-[var(--ink-2)]">
+            Nothing connected yet. Pick an input below.
+          </div>
+        )}
+        {on && source === 'camera' && (
+          <div className="talk-feed-ov" aria-hidden>
+            <span><i className="live" />LIVE</span>
+            <span>{cameraMode === 'face' ? 'FACE' : 'HAND'}</span>
+            <span>{tracking ? 'IN VIEW' : 'NOT SEEN'}</span>
+          </div>
+        )}
+      </div>
+
+      <div className="talk-src">
+        <SourceRow
+          icon="w-video"
+          title="Hand signs"
+          sub={handCam ? `Camera · ${nSigns} signs taught` : cameraSupported ? 'Camera reads finger bends' : 'No camera in this browser'}
+          on={handCam}
+          disabled={!cameraSupported}
+          onChange={(v) => toggle(v, () => startCamera('hand'))}
+        />
+        <SourceRow
+          icon="w-glove"
+          title="Sensor glove"
+          sub={
+            source === 'demo' && on
+              ? 'Demo glove · simulated sensors'
+              : source === 'ble' && on
+                ? `Connected${battery != null ? ` · battery ${battery}%` : ''}`
+                : bleSupported ? 'Bluetooth glove' : 'No Bluetooth here · starts the demo glove'
+          }
+          on={glove}
+          onChange={(v) => toggle(v, bleSupported ? connectBle : startDemo)}
+        />
+        <SourceRow
+          icon="w-look"
+          title="Eyes & blink"
+          sub={faceCam ? (settings.gaze ? 'On · Look to choose is pointing' : 'Face camera on · blinks and brows') : 'Off · turns on Look to choose'}
+          on={faceCam}
+          disabled={!cameraSupported}
+          onChange={(v) => {
+            toggle(v, () => startCamera('face'));
+            setSettings({ gaze: v });
+          }}
+        />
+      </div>
+      <div className="flex justify-end">
+        <GloveBar />
+      </div>
+
+      <DemoPad compact />
+
+      <div className="talk-log">
+        <div className="flex items-center justify-between">
+          <span className="eyebrow">Spoken today</span>
+          <button type="button" className="eyebrow rounded px-1 hover:text-[var(--ink)]" onClick={goHistory}>History →</button>
+        </div>
+        {spoken.length ? (
+          spoken.map((h) => (
+            <div key={h.at} className="talk-li">
+              <span className="mono">{clock(h.at)}</span>
+              <b className="truncate">{h.text}</b>
+              <Other text={h.text} lang={settings.lang} />
+            </div>
+          ))
+        ) : (
+          <p className="py-1 text-[14px] text-[var(--ink-3)]">Nothing spoken yet today.</p>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function Other({ text, lang }: { text: string; lang: Lang }) {
+  const o = otherLangs(text, lang)[0];
+  if (!o) return null;
+  return <span lang={o.lang} className={`ml-auto min-w-0 shrink truncate text-[14px] text-[var(--ink-3)] ${o.lang === 'ta' ? 'f-ta' : o.lang === 'hi' ? 'f-hi' : ''}`}>{o.text}</span>;
+}
+
+const clock = (at: number) => new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+
+function SourceRow({ icon, title, sub, on, disabled, onChange }: { icon: IconName; title: string; sub: string; on: boolean; disabled?: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <div className={`talk-src-r ${on ? 'on' : ''}`}>
+      <span className="ic" aria-hidden><Icon name={icon} /></span>
+      <span className="t">
+        <b>{title}</b>
+        <span>{sub}</span>
+      </span>
+      <button type="button" role="switch" aria-checked={on} aria-label={title} disabled={disabled} className="switch" onClick={() => onChange(!on)} />
+    </div>
+  );
+}
+
+function CameraFeed({ video }: { video: HTMLVideoElement }) {
+  const view = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    const el = view.current;
+    if (!el) return;
+    el.srcObject = video.srcObject;
+    el.play().catch(() => {});
+    return () => {
+      el.srcObject = null;
+    };
+  }, [video]);
+  return (
+    <div aria-hidden className="h-[200px] -scale-x-100 overflow-hidden rounded-[14px] bg-black">
+      <video ref={view} muted playsInline autoPlay className="block h-full w-full object-cover" />
+    </div>
+  );
+}
+
+// ───────── centre: what was understood ─────────
+
+/** Reads the live segmenter state a few times a second (it lives in a ref, not React state). */
+function useLive(live: React.RefObject<LiveRef>) {
+  const [s, set] = useState({ busy: false, hold: 0 });
+  useEffect(() => {
+    let raf = 0;
+    let lastAt = 0;
+    const tick = (now: number) => {
+      raf = requestAnimationFrame(tick);
+      if (now - lastAt < 80) return;
+      lastAt = now;
+      const l = live.current;
+      const busy = !!l?.busy;
+      const hold = busy ? Math.round((l?.holdProgress ?? 0) * SEGMENTS) / SEGMENTS : 0;
+      set((p) => (p.busy === busy && p.hold === hold ? p : { busy, hold }));
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [live]);
+  return s;
+}
+
+function RecognitionStage({ last, live, onUndo, canUndo }: { last: Recognition | null; live: React.RefObject<LiveRef>; onUndo: () => void; canUndo: boolean }) {
+  const { settings } = useApp();
+  const { busy, hold } = useLive(live);
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- count each new recognition
+    if (last?.sign) setCount((c) => c + 1);
+  }, [last]);
+  const pct = last ? Math.round(last.confidence * 100) : 0;
+  const text = last?.sign?.output ?? '';
+  const others = text ? otherLangs(text, settings.lang) : [];
+  const state = busy ? 'hold steady' : last ? (last.sign ? 'recognised' : 'not sure') : 'watching';
+
+  return (
+    <>
+      <div className="flex items-center justify-between gap-3">
+        <span className="eyebrow">
+          Recognising · <b className="text-[var(--signal-ink)]">{state}</b>
+        </span>
+        <span className="eyebrow max-[899px]:hidden">
+          {count ? `Sign ${count} this session` : 'No signs yet'}
+          {last && ` · ${new Date(last.at).toLocaleTimeString('en-GB')}`}
+        </span>
+      </div>
+
+      <div className="talk-stage">
+        <div className="talk-ring">
+          <Ring size={262} value={last?.confidence ?? 0} threshold={SPEAK_THRESHOLD} ticks tone={last && !last.sign ? 'ink' : 'signal'}>
+            <b className="talk-pct">
+              {pct}
+              <sup>%</sup>
+            </b>
+            <span className="eyebrow mt-2">Match · speaks ≥ {Math.round(SPEAK_THRESHOLD * 100)}</span>
+          </Ring>
+        </div>
+        <div role="status" className="talk-guess min-w-0">
+          {!last ? (
+            <>
+              <span className="eyebrow">Ready</span>
+              <h2 className="talk-h text-[var(--ink-3)]">Start signing…</h2>
+              <p className="mt-3 text-[15px] text-[var(--ink-2)]">Make a sign and hold it still. It is added to the sentence when you let go.</p>
+            </>
+          ) : last.sign ? (
+            <>
+              <div className="mb-2.5 flex flex-wrap items-center gap-2.5">
+                <span className="tag tag--sig"><Icon name="w-check" /> Top guess</span>
+                {last.sign.urgent && <span className="tag tag--alarm">Urgent</span>}
+              </div>
+              <h2 key={last.at} className="talk-h ink-flash">{text}</h2>
+              {others.length > 0 && (
+                <div className="talk-tr">
+                  {others.map((o) => (
+                    <div key={o.lang}>
+                      <span className="lg">{o.lang.toUpperCase()}</span>
+                      <span lang={o.lang} className={o.lang === 'ta' ? 'f-ta ta' : o.lang === 'hi' ? 'f-hi hi' : 'hi'}>{o.text}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
+          ) : (
+            <>
+              <span className="eyebrow">Not added</span>
+              <h2 className="talk-h">Sign not recognised</h2>
+              <p className="mt-3 text-[15px] text-[var(--ink-2)]">
+                {last.runnerUp ? `Closest was “${last.runnerUp.output}”, not close enough to be sure. ` : ''}Try again, a little slower.
+              </p>
+            </>
+          )}
+        </div>
+      </div>
+
+      <div className="talk-heard">
+        <span className="eyebrow">What I saw</span>
+        <span className="talk-hold" aria-hidden>
+          {Array.from({ length: SEGMENTS }, (_, i) => (
+            <i key={i} className={i < hold * SEGMENTS ? 'f' : ''} />
+          ))}
+        </span>
+        <span className="mono text-[12.5px] text-[var(--ink-2)]">{busy ? 'holding · adds on release' : 'hand at rest'}</span>
+      </div>
+
+      <div className="talk-alts">
+        {[0, 1].map((i) => {
+          const a = last?.sign ? last.alternatives[i] : undefined;
+          return (
+            <div key={i} className={`talk-alt ${a ? '' : 'talk-alt--empty'}`}>
+              <div className="flex items-center justify-between">
+                <span className="eyebrow">Also possible</span>
+                {a && <span className="mono text-[13px] font-semibold text-[var(--ink-2)]">{Math.round(a.closeness * 100)}%</span>}
+              </div>
+              <b className="truncate">{a ? a.sign.output : '—'}</b>
+              {a && <Other text={a.sign.output} lang={settings.lang} />}
+              <span className="bar mt-auto"><i style={{ width: `${a ? Math.max(2, a.closeness * 100) : 0}%`, background: 'var(--ink-3)' }} /></span>
+            </div>
+          );
+        })}
+        <button type="button" className="talk-nope" aria-label="Not this one: take the last sign back out" disabled={!canUndo} onClick={onUndo}>
+          <b>Not this one</b>
+          <span className="max-[899px]:hidden">
+            Takes the last sign back out. Or press <span className="kbd">Esc</span>
+          </span>
+          <Icon name="w-x" className="text-[26px] min-[900px]:hidden" />
+        </button>
+      </div>
+    </>
   );
 }
 
@@ -100,56 +360,128 @@ type Action = { label: string; run: () => void };
 
 function Setup({ icon, title, text, action, secondary }: { icon: IconName; title: string; text: string; action: Action; secondary?: Action }) {
   return (
-    <section className="card grid gap-3 border-[var(--accent)] p-4 sm:grid-cols-[auto_1fr_auto] sm:items-center">
-      <div className="flex items-start gap-3 sm:contents">
-        <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-[var(--tint-needs)] text-[var(--accent)]">
-          <Icon name={icon} className="text-[1.6rem]" />
-        </span>
-        <div className="min-w-0">
-          <h2 className="text-[1.1em] font-bold">{title}</h2>
-          <p className="text-[0.92em] text-[var(--muted)]">{text}</p>
-        </div>
+    <div className="grid h-full content-center justify-items-start gap-5 py-4">
+      <Ring size={112} value={0} threshold={SPEAK_THRESHOLD} ticks>
+        <Icon name={icon} className="text-[32px] text-[var(--ink-2)]" />
+      </Ring>
+      <div className="max-w-[34rem]">
+        <h2 className="talk-h talk-h--setup">{title}</h2>
+        <p className="mt-3 text-[16px] text-[var(--ink-2)]">{text}</p>
       </div>
-      <div className="grid gap-2 sm:flex sm:flex-col">
-        <button type="button" className="key key--accent px-5 py-3" onClick={action.run}>{action.label}</button>
-        {secondary && <button type="button" className="key key--soft px-5 py-3" onClick={secondary.run}>{secondary.label}</button>}
+      <div className="flex flex-wrap gap-3">
+        <button type="button" className="btn btn--ink" onClick={action.run}>{action.label}</button>
+        {secondary && <button type="button" className="btn btn--out" onClick={secondary.run}>{secondary.label}</button>}
       </div>
-    </section>
+    </div>
   );
 }
 
-/** Shows the most recent recognition for a few seconds: what was understood and how sure. */
-function LastSign({ last }: { last: ReturnType<typeof useTranslator>['last'] }) {
-  const [visible, setVisible] = useState(false);
-  useEffect(() => {
-    if (!last) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- show briefly after each recognition
-    setVisible(true);
-    const t = setTimeout(() => setVisible(false), 3500);
-    return () => clearTimeout(t);
-  }, [last]);
-  if (!last || !visible) return <div className="h-8" aria-hidden />;
-  const pct = Math.round(last.confidence * 100);
-  return (
-    <div key={last.at} className="sign-in flex min-h-8 flex-wrap items-center gap-x-2 gap-y-1 text-[0.9em]" role="status">
-      {last.sign ? (
-        <>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--tint-needs)] px-3 py-1 font-semibold">
-            <Icon name="check" /> {last.sign.output}
-          </span>
-          <span className="flex items-center gap-2 text-[var(--muted)] tabular-nums">
-            <span className="h-1.5 w-14 overflow-hidden rounded-full bg-[var(--surface-2)] ring-1 ring-[var(--line)]" aria-hidden>
-              <span className="confidence-fill block h-full origin-left rounded-full bg-[var(--accent)]" style={{ ['--to' as string]: last.confidence }} />
-            </span>
-            {pct}% sure
-            {last.runnerUp && <span className="hidden sm:inline">· next closest: {last.runnerUp.output}</span>}
-          </span>
-        </>
-      ) : (
-        <span className="rounded-full bg-[var(--surface-2)] px-3 py-1 text-[var(--muted)]">
-          Sign not recognised{last.runnerUp ? `: closest was “${last.runnerUp.output}”, not close enough to be sure` : ''}. Try again.
+// ───────── right: quick answers and boards ─────────
+
+function Side({ openBoard }: { openBoard: (sub: BoardSub) => void }) {
+  const { say, settings } = useApp();
+  const lang = settings.lang;
+  const yn = (k: 'yes' | 'no') => {
+    const t = QUICK[k].text;
+    const rest = (['ta', 'hi', 'en'] as const).filter((l) => l !== lang);
+    return (
+      <Key label={t[lang]} variant={k} className={`talk-yn talk-yn--${k}`} onActivate={() => say(t[lang])}>
+        <span className="k">
+          <span className="how">Tap, sign or look</span>
+          <Icon name={k === 'yes' ? 'w-check' : 'w-x'} className="text-[30px]" />
         </span>
-      )}
+        <span className="block">
+          <b lang={lang}>{t[lang]}</b>
+          <span className="sub">
+            {rest.slice(0, 2).map((l) => (
+              <span key={l} lang={l} className={l === 'ta' ? 'f-ta' : l === 'hi' ? 'f-hi' : ''}>{t[l]}</span>
+            ))}
+          </span>
+        </span>
+      </Key>
+    );
+  };
+  const rows: { sub: BoardSub; icon: IconName; label: { en: string; hi: string; ta: string }; c: string }[] = [
+    { sub: 'needs', icon: 'w-drop', label: { en: 'Needs', hi: 'ज़रूरतें', ta: 'தேவைகள்' }, c: '12' },
+    { sub: 'pain', icon: 'w-body', label: { en: 'Pain & body', hi: 'दर्द और शरीर', ta: 'வலி & உடல்' }, c: '0–10' },
+    { sub: 'feel', icon: 'w-talk', label: { en: 'Feelings', hi: 'भावनाएँ', ta: 'உணர்வுகள்' }, c: '9' },
+  ];
+  return (
+    <div className="talk-side">
+      <nav aria-label="Quick answers" className="talk-yns">
+        {yn('yes')}
+        {yn('no')}
+      </nav>
+      <nav aria-label="Boards" className="card talk-boards">
+        {rows.map((r) => (
+          <button key={r.sub} type="button" data-scan onClick={() => openBoard(r.sub)}>
+            <Icon name={r.icon} className="text-[var(--ink-2)]" />
+            {pick(lang, r.label)}
+            <span className="c">{r.c}</span>
+          </button>
+        ))}
+        <Key label={QUICK.maybe.text[lang]} className="talk-maybe" onActivate={() => say(QUICK.maybe.text[lang])}>
+          <Icon name="w-info" className="text-[var(--ink-2)]" />
+          {pick(lang, { en: 'Not sure', hi: 'पता नहीं', ta: 'தெரியவில்லை' })}
+        </Key>
+      </nav>
     </div>
+  );
+}
+
+// ───────── bottom: the sentence ─────────
+
+function Sentence({ onShow }: { onShow: () => void }) {
+  const { tokens, sentence, last, undo, clear, speakSentence } = useTranslator();
+  const { settings } = useApp();
+  const lang = settings.lang;
+  const voice = LANGS.find((l) => l.id === lang)?.name ?? 'English';
+  const lastText = tokens.length ? tokens[tokens.length - 1].text : '';
+  const fresh = !!last?.sign && tokens.length > 0;
+  const hint = lastText ? otherLangs(lastText, lang)[0] : undefined;
+  // The sentence split back into the signs it came from (the first word is capitalised).
+  const words = tokens.map((t, i) => {
+    const w = t.text.trim();
+    return i === 0 && sentence ? sentence.slice(0, w.length) : w;
+  });
+
+  return (
+    <section aria-label="Translation" className="card talk-sent">
+      <div className="lab">
+        <span className="eyebrow">Sentence</span>
+        <b>Speaks in {voice}</b>
+      </div>
+      <div className="talk-words">
+        <p aria-live="polite" className="talk-p">
+          {tokens.length ? (
+            words.map((w, i) => (
+              <span key={i} className={`talk-w ${fresh && i === tokens.length - 1 ? 'pending' : ''}`}>
+                {w}
+                {i < words.length - 1 && <span className="sr-only"> </span>}
+              </span>
+            ))
+          ) : (
+            <span className="talk-empty">The sentence builds here, sign by sign</span>
+          )}
+        </p>
+        {hint && (
+          <span aria-hidden lang={hint.lang} className={`talk-hint ${hint.lang === 'ta' ? 'f-ta' : 'f-hi'}`}>{hint.text}</span>
+        )}
+        <span className="end">
+          <button type="button" className="talk-tool" aria-label="Undo last sign" disabled={!tokens.length} onClick={undo}>
+            <Icon name="w-undo" /> <span className="talk-tool-t">Undo last</span>
+          </button>
+          <button type="button" className="talk-tool" aria-label="Clear sentence" disabled={!tokens.length} onClick={clear}>
+            <Icon name="w-x" /> <span className="talk-tool-t">Clear</span>
+          </button>
+        </span>
+      </div>
+      <Key label="Show to the other person" variant="no" className="talk-show" onActivate={onShow}>
+        <Icon name="w-show" /> {pick(lang, { en: 'Show', hi: 'दिखाएँ', ta: 'காட்டு' })}
+      </Key>
+      <Key label="Speak sentence" variant="yes" className="talk-speak" onActivate={speakSentence}>
+        <Icon name="w-speak" /> {pick(lang, { en: 'Speak', hi: 'बोलें', ta: 'பேசு' })}
+      </Key>
+    </section>
   );
 }

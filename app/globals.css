@@ -288,6 +288,7 @@ button.chip:active { transform: scale(0.97); }
 .pill:disabled { color: var(--ink-3); }
 .pill--cta { background: var(--ink); color: var(--paper); border-color: transparent; }
 .pill--urgent { background: var(--alarm); color: #fff; border-color: transparent; }
+.pill--sm { min-height: 40px; padding: 0 12px; font-size: 13px; gap: 6px; }
 
 /* Public-demo banner and guided tour */
 .demo-banner { background: var(--card); color: var(--ink); border: 1px solid var(--line-2); }
@@ -727,4 +728,48 @@ button.chip:active { transform: scale(0.97); }
   .signs-det { padding: 16px; }
   .signs-h { font-size: 32px; }
   .signs-kpis b { font-size: 19px; }
+}
+
+/* ───────────── Teach a sign (full screen) ───────────── */
+.teach { position: fixed; inset: var(--bar-h) 0 0 var(--rail-w); z-index: 40; background: var(--paper); overflow: auto; padding: 24px 28px; display: flex; flex-direction: column; gap: 20px; }
+.teach-hd { display: flex; align-items: center; gap: 28px; flex-wrap: wrap; }
+.teach-steps { display: flex; align-items: center; gap: 14px; font-size: 16px; color: var(--ink-3); }
+.teach-steps li { display: flex; align-items: center; gap: 10px; }
+.teach-steps li + li::before { content: ''; width: 48px; height: 1px; background: var(--line-2); margin-right: 4px; }
+.teach-steps li span { width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--line-2); display: grid; place-items: center; font-family: var(--mono); font-size: 13px; }
+.teach-steps li.done { color: var(--ink-2); }
+.teach-steps li.done span { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.teach-steps li.now { color: var(--ink); font-weight: 600; }
+.teach-steps li.now span { border: 1.5px solid var(--signal); color: var(--signal-ink); }
+.teach-body { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 440px; gap: 22px; }
+.teach-stage { padding: 20px; display: flex; flex-direction: column; gap: 14px; min-width: 0; background: radial-gradient(ellipse at 50% 40%, var(--card), var(--card-2)); }
+.teach-glove { position: relative; flex: 1; }
+.teach-bends { position: absolute; right: 12px; top: 46px; width: 240px; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; display: grid; gap: 9px; }
+.teach-bend { display: grid; grid-template-columns: 58px 1fr 36px; gap: 10px; align-items: center; font-size: 14px; }
+.teach-bend .mono { text-align: right; font-size: 12.5px; color: var(--ink-2); }
+.teach-rec { display: flex; align-items: center; gap: 22px; padding: 14px 22px 14px 14px; border-radius: 20px; background: var(--ink); color: var(--paper); }
+.teach-rec .ring-arc { stroke: var(--signal); }
+.teach-rec svg circle:not(.ring-arc) { stroke: color-mix(in srgb, var(--paper) 22%, transparent); }
+.teach-rec svg line { stroke: transparent; }
+.teach-rec b { display: block; font-family: var(--display); font-size: 26px; font-weight: 600; font-stretch: 92%; line-height: 1.1; }
+.teach-rec span span { display: block; font-size: 14.5px; opacity: 0.8; }
+.teach-side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.teach-name { margin-top: 6px; font-family: var(--display); font-size: 40px; font-weight: 600; font-stretch: 90%; line-height: 1.05; overflow-wrap: anywhere; }
+.teach-samples { padding: 18px; display: grid; gap: 12px; }
+.teach-s { display: flex; align-items: center; gap: 14px; padding: 8px 14px 8px 8px; border: 1px solid var(--line); border-radius: 14px; min-height: 56px; }
+.teach-s .n { width: 36px; height: 36px; border-radius: 10px; background: var(--well); display: grid; place-items: center; font-family: var(--mono); font-size: 14px; flex: none; }
+.teach-s.kept .n { background: var(--ink); color: var(--paper); }
+.teach-s.now { border: 1.5px solid var(--signal); background: var(--signal-wash); }
+.teach-s.now .n { background: var(--signal); color: #141a22; }
+.teach-q { padding: 18px; display: grid; gap: 10px; }
+.teach-acts { margin-top: auto; display: grid; grid-template-columns: 1fr 1.2fr; gap: 12px; }
+@media (max-width: 1199px) { .teach-body { grid-template-columns: minmax(0, 1fr); } .teach-bends { position: static; width: auto; margin-top: 10px; } }
+@media (max-width: 899px) {
+  .teach { inset: 0; z-index: 45; padding: max(14px, env(safe-area-inset-top)) 14px 14px; gap: 12px; }
+  .teach-hd { gap: 10px; }
+  .teach-hd .h1 { font-size: 26px; }
+  .teach-steps { font-size: 13px; gap: 8px; flex-basis: 100%; order: 3; }
+  .teach-steps li + li::before { width: 12px; }
+  .teach-rec b { font-size: 20px; }
+  .teach-name { font-size: 30px; }
 }

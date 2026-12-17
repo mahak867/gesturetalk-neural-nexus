@@ -57,7 +57,7 @@ export function GloveBar() {
     <>
       <button
         type="button"
-        className={`pill ${on || status === 'reconnecting' ? '' : 'pill--cta'}`}
+        className={`pill pill--sm ${on || status === 'reconnecting' ? '' : 'pill--cta'}`}
         aria-haspopup="dialog"
         aria-label={`Glove: ${label}`}
         onClick={() => setOpen(true)}

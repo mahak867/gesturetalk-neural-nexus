@@ -102,7 +102,7 @@ function Inputs({ goHistory }: { goHistory: () => void }) {
     <section aria-label="Inputs" className="card talk-in">
       <div className="flex items-center justify-between gap-2">
         <span className="eyebrow">{source === 'camera' && on ? 'Camera · skeleton only' : glove ? 'Glove · live sensors' : 'Input'}</span>
-        <span className="tag"><Icon name="w-lock" /> On device</span>
+        <GloveBar />
       </div>
 
       <div className="talk-feed">
@@ -120,6 +120,7 @@ function Inputs({ goHistory }: { goHistory: () => void }) {
             <span><i className="live" />LIVE</span>
             <span>{cameraMode === 'face' ? 'FACE' : 'HAND'}</span>
             <span>{tracking ? 'IN VIEW' : 'NOT SEEN'}</span>
+            <span>ON DEVICE</span>
           </div>
         )}
       </div>
@@ -141,7 +142,7 @@ function Inputs({ goHistory }: { goHistory: () => void }) {
               ? 'Demo glove · simulated sensors'
               : source === 'ble' && on
                 ? `Connected${battery != null ? ` · battery ${battery}%` : ''}`
-                : bleSupported ? 'Bluetooth glove' : 'No Bluetooth here · starts the demo glove'
+                : bleSupported ? 'Bluetooth glove' : 'No Bluetooth here · tap for the demo'
           }
           on={glove}
           onChange={(v) => toggle(v, bleSupported ? connectBle : startDemo)}
@@ -157,9 +158,6 @@ function Inputs({ goHistory }: { goHistory: () => void }) {
             setSettings({ gaze: v });
           }}
         />
-      </div>
-      <div className="flex justify-end">
-        <GloveBar />
       </div>
 
       <DemoPad compact />

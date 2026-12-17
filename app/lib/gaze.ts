@@ -2,22 +2,30 @@
 //
 // Pure maths, no browser APIs, so every step is unit-tested.
 //
-//  1. Features: where each iris sits inside its eye (MediaPipe FaceLandmarker's 478-point
-//     mesh has iris centres at 468 and 473), averaged over both eyes, plus head yaw/pitch.
-//  2. Calibration: the person looks at 5 or 9 dots; a ridge-regularised least-squares
-//     affine map from features to screen position is fitted. Head pose is part of the
-//     fit, so someone who can point with their head but not their eyes is learned too.
-//  3. Smoothing: One Euro filter (Casiez, Roussel & Vogel, CHI 2012) — steady when the
+//  1. Features: where each iris sits inside its eye, from the iris centre and rim points of
+//     MediaPipe FaceLandmarker's 478-point mesh, relative to the eye corners, in the picture's
+//     own axes; both eyes averaged. Plus lid opening, head turn and head position.
+//  2. Head-decoupled gaze: eye turn + head turn give a gaze ray from the head's position;
+//     where it meets the camera's plane is the gaze point (planePoint). Moving the head while
+//     looking at one spot leaves that point still. A short head check in calibration measures
+//     the person's own eye gain.
+//  3. Calibration: 5 or 9 dots, several frames per dot after a settle delay, robust mean per
+//     dot (outliers dropped by median absolute deviation), then a ridge-regularised
+//     least-squares affine or second-order polynomial map, chosen by leave-one-out error.
+//     Four check dots then measure the real accuracy.
+//  4. Smoothing: One Euro filter (Casiez, Roussel & Vogel, CHI 2012) — steady when the
 //     eyes rest, quick when they jump.
-//  4. Snapping: the pointer jumps to the nearest large button, so webcam-grade accuracy
-//     is enough.
-//  5. Select: dwell (OptiKey-style: a ring fills while you keep looking; the target must
+//  5. Snapping: the pointer jumps to the nearest large button within a reach that grows
+//     with the measured error, and each confident choice nudges out slow drift
+//     (WebGazer-style learning from interactions).
+//  6. Select: dwell (OptiKey-style: a ring fills while you keep looking; the target must
 //     be left before it can fire again) or a deliberate long blink that ignores natural
 //     blinks (Soukupová & Čech 2016 eye-aspect-ratio, or MediaPipe eyeBlink scores).
 //
 // Ideas credited to Project Iris (github.com/shawnsony07/iris: iris ratio, least-squares
-// affine calibration, snapping, dwell ring) and OptiKey (github.com/OptiKey/OptiKey, GPL-3:
-// dwell lock-on and re-arm). No code was copied from either.
+// calibration, snapping, dwell ring), OptiKey (github.com/OptiKey/OptiKey, GPL-3: dwell
+// lock-on and re-arm) and WebGazer (Papoutsaki et al. 2016: learning from interactions).
+// No code was copied from any of them.
 
 export interface P2 { x: number; y: number }
 export interface P3 { x: number; y: number; z?: number }
@@ -81,11 +89,132 @@ export function blinkAmount(scores: Record<string, number>, ear: number | null):
   return Math.min(1, Math.max(0, (0.28 - ear) / 0.16));
 }
 
-/** Gaze feature vector: iris h, iris v, head yaw, head pitch. */
-export type GazeFeatures = [number, number, number, number];
+// ---------------------------------------------------------------- features
 
-export function gazeFeatures(iris: { h: number; v: number }, yaw: number, pitch: number): GazeFeatures {
-  return [iris.h, iris.v, yaw, pitch];
+/** Iris points: centre then four on the rim (MediaPipe 478-point mesh). */
+export const IRIS = { a: [468, 469, 470, 471, 472], b: [473, 474, 475, 476, 477] } as const;
+
+/** Mean of the iris centre and its four rim points: steadier than the centre point alone. */
+export function irisCentre(lm: P3[], idx: readonly number[]): P2 {
+  let x = 0, y = 0;
+  for (const i of idx) { x += lm[i].x; y += lm[i].y; }
+  return { x: x / idx.length, y: y / idx.length };
+}
+
+export interface EyeReading {
+  /** Iris offset from the middle of the eye, picture-right, in eye widths (both eyes averaged). */
+  h: number;
+  /** Iris offset from the middle of the eye, picture-down, in eye widths. */
+  v: number;
+  /** Gap between the lids over eye width. The upper lid follows the eye down, so this helps up/down. */
+  open: number;
+}
+
+/**
+ * Where both irises sit inside their eyes, in the picture's own axes (so it adds directly to
+ * the head's turn), from the eye corners and lids of a 478-point mesh. `aspect` is the
+ * camera picture's width / height: mesh x and y are fractions of different lengths.
+ */
+export function eyeReading(lm: P3[], aspect = 4 / 3): EyeReading | null {
+  if (lm.length < 478) return null;
+  const sq = (p: P2): P2 => ({ x: p.x * aspect, y: p.y });
+  let h = 0, v = 0, open = 0;
+  for (const [k, iris] of [[EYE.a, IRIS.a], [EYE.b, IRIS.b]] as const) {
+    const l = sq(lm[k.cornerL]), r = sq(lm[k.cornerR]);
+    const c = sq(irisCentre(lm, iris));
+    const w = d2(l, r);
+    if (w < 1e-9) return null;
+    h += (c.x - (l.x + r.x) / 2) / w;
+    v += (c.y - (l.y + r.y) / 2) / w;
+    open += d2(sq(lm[k.top]), sq(lm[k.bottom])) / w;
+  }
+  return { h: h / 2, v: v / 2, open: open / 2 };
+}
+
+export interface HeadPose {
+  /** Turn towards picture-right, radians. */
+  yaw: number;
+  /** Tilt downwards, radians. */
+  pitch: number;
+  /** Head position from the camera in cm (x picture-right, y up, z negative in front of the camera). */
+  tx: number; ty: number; tz: number;
+}
+
+export const NO_HEAD: HeadPose = { yaw: 0, pitch: 0, tx: 0, ty: 0, tz: 0 };
+
+/**
+ * Head turn and position from MediaPipe's facial transformation matrix (column-major 4×4,
+ * metric space in cm, camera at the origin looking down −z, x right, y up).
+ */
+export function headPose(m: ArrayLike<number> | null | undefined): HeadPose {
+  if (!m || m.length < 16) return NO_HEAD;
+  const fx = m[8], fy = m[9], fz = m[10];
+  return {
+    yaw: Math.atan2(fx, fz),
+    pitch: Math.asin(Math.max(-1, Math.min(1, -fy))),
+    tx: m[12], ty: m[13], tz: m[14],
+  };
+}
+
+/** Feature positions in a GazeFeatures vector. */
+export const F = { h: 0, v: 1, yaw: 2, pitch: 3, tx: 4, ty: 5, tz: 6, open: 7 } as const;
+
+/** One camera frame's gaze reading: [h, v, yaw, pitch, tx, ty, tz, open] (see F). */
+export type GazeFeatures = [number, number, number, number, number, number, number, number];
+
+export function gazeFeatures(eye: EyeReading, head: HeadPose = NO_HEAD): GazeFeatures {
+  return [eye.h, eye.v, head.yaw, head.pitch, head.tx, head.ty, head.tz, eye.open];
+}
+
+// ---------------------------------------------------------------- head-decoupled gaze
+
+/**
+ * Iris offset (eye widths) per radian of eye turn: eyeball radius (~11 mm) over eye width
+ * (~30 mm), a little lower up/down where the lids hide part of the iris. Priors only:
+ * the head check in calibration measures the person's own value.
+ */
+export const K_H = 0.35;
+export const K_V = 0.3;
+
+const depthOf = (tz: number) => {
+  const d = Math.abs(tz);
+  return d < 5 ? 50 : Math.min(150, Math.max(20, d));
+};
+const clampAngle = (a: number) => Math.max(-1.2, Math.min(1.2, a));
+
+/**
+ * Where the gaze ray meets the camera's plane (≈ the screen), in cm: x picture-right,
+ * y down. Eye turn (from the iris) plus head turn gives the gaze direction; the head's
+ * position gives where the ray starts. So when the head turns or shifts while the eyes stay
+ * on one spot, the eyes turn back and this point stays put. kx / ky scale the eye term
+ * (1 = the K_H / K_V priors).
+ */
+export function planePoint(f: readonly number[], kx = 1, ky = 1): P2 {
+  const D = depthOf(f[F.tz]);
+  return {
+    x: f[F.tx] + D * Math.tan(clampAngle(f[F.yaw] + (kx * f[F.h]) / K_H)),
+    y: -f[F.ty] + D * Math.tan(clampAngle(f[F.pitch] + (ky * f[F.v]) / K_V)),
+  };
+}
+
+/** Typical laptop screen just below the camera (cm), for the forward model below. */
+const SCREEN = { w: 30, h: 19, top: 1 };
+
+/**
+ * Forward model: the reading the camera would give for someone looking at screen point p
+ * (0..1) with a given head pose. `kh` / `kv` are the person's true iris gains. Used by the
+ * guided demo and the tests; the live app never calls it.
+ */
+export function forwardGaze(p: P2, head: Partial<HeadPose> = {}, kh = K_H, kv = K_V): GazeFeatures {
+  const hd = { ...NO_HEAD, tz: -50, ...head };
+  // The camera sees the person mirror-wise: their screen-left is the picture's right (+x).
+  const sx = SCREEN.w / 2 - SCREEN.w * p.x;
+  const sy = -SCREEN.top - SCREEN.h * p.y;
+  const dz = -hd.tz;
+  const gx = Math.atan((sx - hd.tx) / dz);
+  const gy = Math.atan(-(sy - hd.ty) / dz);
+  const ex = gx - hd.yaw, ey = gy - hd.pitch;
+  return [kh * ex, kv * ey, hd.yaw, hd.pitch, hd.tx, hd.ty, hd.tz, 0.3 - 0.25 * ey];
 }
 
 // ---------------------------------------------------------------- calibration
@@ -100,6 +229,11 @@ export function calibrationTargets(n: 5 | 9, margin = 0.1): P2[] {
   return [out[4], ...out.slice(0, 4), ...out.slice(5)];
 }
 
+/** Check dots after calibration: between the calibration dots, so they test the fit, not repeat it. */
+export const CHECK_TARGETS: P2[] = [
+  { x: 0.3, y: 0.3 }, { x: 0.7, y: 0.3 }, { x: 0.7, y: 0.7 }, { x: 0.3, y: 0.7 },
+];
+
 export function median(xs: number[]): number {
   if (!xs.length) return NaN;
   const s = [...xs].sort((a, b) => a - b);
@@ -111,6 +245,20 @@ export function median(xs: number[]): number {
 export function medianFeatures(samples: number[][]): number[] {
   if (!samples.length) return [];
   return samples[0].map((_, j) => median(samples.map((s) => s[j])));
+}
+
+/**
+ * Robust average of one dot's samples: drop frames more than 3 robust standard deviations
+ * (1.4826 × MAD) from the median in any feature (a glance away, a half blink, a tracking
+ * glitch), then average the rest, which is less noisy than the median alone.
+ */
+export function robustMean(samples: number[][]): number[] {
+  if (!samples.length) return [];
+  const med = medianFeatures(samples);
+  const tol = med.map((m, j) => 3 * 1.4826 * median(samples.map((s) => Math.abs(s[j] - m))));
+  const keep = samples.filter((s) => s.every((v, j) => tol[j] < 1e-12 || Math.abs(v - med[j]) <= tol[j]));
+  if (!keep.length) return med;
+  return med.map((_, j) => keep.reduce((a, s) => a + s[j], 0) / keep.length);
 }
 
 /** Solve A x = b (A square) by Gaussian elimination with partial pivoting. */
@@ -131,69 +279,205 @@ export function solve(A: number[][], b: number[]): number[] | null {
   return M.map((row, i) => row[n] / row[i]);
 }
 
+/** Ridge least squares: minimise |X w − y|² + n Σ pen_i w_i². */
+export function ridgeSolve(X: number[][], y: number[], pen: number[]): number[] | null {
+  const n = X.length, k = pen.length;
+  const A = Array.from({ length: k }, (_, i) => Array.from({ length: k }, (_, j) => X.reduce((s, r) => s + r[i] * r[j], 0)));
+  for (let i = 0; i < k; i++) A[i][i] += pen[i] * n;
+  const b = Array.from({ length: k }, (_, i) => X.reduce((s, r, m) => s + r[i] * y[m], 0));
+  return solve(A, b);
+}
+
 export interface GazeModel {
+  version: 2;
+  /** Measured eye gain against the K_H / K_V priors (1 = prior). */
+  kx: number;
+  ky: number;
+  /** 1 = affine, 2 = second-order polynomial. */
+  order: 1 | 2;
+  /** Whether lid opening is used for up/down. */
+  lid: boolean;
+  /** Standardisation of [plane x, plane y, lid opening]. */
   mean: number[];
   std: number[];
-  /** Weights per standardised feature, then bias, for x and for y. */
+  /** Weights per design term (see designRow), bias last. */
   wx: number[];
   wy: number[];
   /** Root-mean-square fit error on the calibration dots, in 0..1 screen units. */
   rms: number;
+  /** Leave-one-out error on the calibration dots (an honest estimate), 0..1 screen units. */
+  loo: number;
+  /** Measured error on the check dots, as a fraction of screen width; null if not checked. */
+  error: number | null;
+}
+
+function designRow(z: number[], order: 1 | 2, lid: boolean): number[] {
+  const r = [z[0], z[1]];
+  if (lid) r.push(z[2]);
+  if (order === 2) r.push(z[0] * z[0], z[0] * z[1], z[1] * z[1]);
+  r.push(1);
+  return r;
+}
+
+function penalties(order: 1 | 2, lid: boolean, lambda: number): number[] {
+  const p = [lambda, lambda];
+  if (lid) p.push(lambda * 2);
+  if (order === 2) p.push(lambda * 4, lambda * 4, lambda * 4);
+  p.push(0);
+  return p;
+}
+
+const inputsOf = (f: readonly number[], kx: number, ky: number) => {
+  const p = planePoint(f, kx, ky);
+  return [p.x, p.y, f[F.open] ?? 0];
+};
+
+export interface FitOptions {
+  /** Ridge strength on standardised inputs (bias is never penalised). */
+  lambda?: number;
+  /** Measured eye gains from the head check (default 1 = priors). */
+  kx?: number;
+  ky?: number;
+  /** Polynomial order, or 'auto' to pick by leave-one-out error. */
+  order?: 1 | 2 | 'auto';
+  /** Use lid opening, or 'auto' to pick by leave-one-out error. */
+  lid?: boolean | 'auto';
+}
+
+function fitFixed(inputs: number[][], targets: P2[], order: 1 | 2, lid: boolean, lambda: number) {
+  const n = inputs.length;
+  const mean = [0, 1, 2].map((j) => inputs.reduce((s, f) => s + f[j], 0) / n);
+  const std = [0, 1, 2].map((j) => Math.sqrt(inputs.reduce((s, f) => s + (f[j] - mean[j]) ** 2, 0) / n) || 1);
+  const X = inputs.map((f) => designRow(f.map((v, j) => (v - mean[j]) / std[j]), order, lid));
+  const pen = penalties(order, lid, lambda);
+  const wx = ridgeSolve(X, targets.map((t) => t.x), pen);
+  const wy = ridgeSolve(X, targets.map((t) => t.y), pen);
+  return wx && wy ? { mean, std, wx, wy } : null;
+}
+
+function predict(m: { mean: number[]; std: number[]; wx: number[]; wy: number[] }, inp: number[], order: 1 | 2, lid: boolean): P2 {
+  const r = designRow(inp.map((v, j) => (v - m.mean[j]) / m.std[j]), order, lid);
+  let x = 0, y = 0;
+  for (let i = 0; i < r.length; i++) { x += m.wx[i] * r[i]; y += m.wy[i] * r[i]; }
+  return { x, y };
+}
+
+/** Mean leave-one-out error of one model shape (screen units). */
+function looError(inputs: number[][], targets: P2[], order: 1 | 2, lid: boolean, lambda: number): number {
+  let sum = 0;
+  for (let i = 0; i < inputs.length; i++) {
+    const m = fitFixed(inputs.filter((_, k) => k !== i), targets.filter((_, k) => k !== i), order, lid, lambda);
+    if (!m) return Infinity;
+    const p = predict(m, inputs[i], order, lid);
+    sum += Math.hypot(p.x - targets[i].x, p.y - targets[i].y);
+  }
+  return sum / inputs.length;
 }
 
 /**
- * Least-squares affine map features → screen point. Features are standardised and
- * ridge-penalised (bias excluded), so a feature that barely moved during calibration
- * (e.g. head pose for someone who held still) gets a small weight instead of noise.
- * lambda = 0 gives plain least squares (Project Iris's 5-point fit).
+ * Fit the eyes → screen map from calibration dots: each dot's robust-mean reading is turned
+ * into a head-decoupled gaze point (planePoint), then a ridge-regularised least-squares
+ * affine or second-order polynomial maps it to the screen. With 'auto', the shape with the
+ * lowest leave-one-out error wins (the richer one only if clearly better), so 5 dots stay
+ * affine and a curved screen mapping is still learned from 9.
  */
-export function fitGazeModel(features: number[][], targets: P2[], lambda = 0.05): GazeModel | null {
+export function fitGazeModel(features: number[][], targets: P2[], opts: FitOptions = {}): GazeModel | null {
   const n = features.length;
   if (n < 3 || n !== targets.length) return null;
-  const d = features[0].length;
-  const mean = Array.from({ length: d }, (_, j) => features.reduce((s, f) => s + f[j], 0) / n);
-  const std = Array.from({ length: d }, (_, j) => {
-    const v = features.reduce((s, f) => s + (f[j] - mean[j]) ** 2, 0) / n;
-    return Math.sqrt(v) || 1;
-  });
-  const X = features.map((f) => [...f.map((v, j) => (v - mean[j]) / std[j]), 1]);
-  const k = d + 1;
-  const XtX = Array.from({ length: k }, (_, i) => Array.from({ length: k }, (_, j) => X.reduce((s, r) => s + r[i] * r[j], 0)));
-  for (let i = 0; i < d; i++) XtX[i][i] += lambda * n;
-  const rhs = (pick: (t: P2) => number) => Array.from({ length: k }, (_, i) => X.reduce((s, r, m) => s + r[i] * pick(targets[m]), 0));
-  const wx = solve(XtX, rhs((t) => t.x));
-  const wy = solve(XtX, rhs((t) => t.y));
-  if (!wx || !wy) return null;
-  const model: GazeModel = { mean, std, wx, wy, rms: 0 };
-  const se = features.reduce((s, f, m) => {
+  const { lambda = 0.01, kx = 1, ky = 1 } = opts;
+  const inputs = features.map((f) => inputsOf(f, kx, ky));
+  const lidSpread = Math.sqrt(inputs.reduce((s, f, _, a) => s + (f[2] - a.reduce((t, g) => t + g[2], 0) / n) ** 2, 0) / n);
+  const orders: (1 | 2)[] = opts.order === 1 || opts.order === 2 ? [opts.order] : n >= 7 ? [1, 2] : [1];
+  const lids: boolean[] = typeof opts.lid === 'boolean' ? [opts.lid] : lidSpread > 0.003 && n >= 5 ? [false, true] : [false];
+  // Simplest first; a richer shape must beat the best so far by 10%.
+  const shapes = orders.flatMap((o) => lids.map((l) => ({ order: o, lid: l })));
+  let best = shapes[0];
+  let bestLoo = shapes.length > 1 || n >= 4 ? looError(inputs, targets, best.order, best.lid, lambda) : NaN;
+  for (const s of shapes.slice(1)) {
+    const e = looError(inputs, targets, s.order, s.lid, lambda);
+    if (e < bestLoo * 0.9) { best = s; bestLoo = e; }
+  }
+  const m = fitFixed(inputs, targets, best.order, best.lid, lambda);
+  if (!m) return null;
+  const model: GazeModel = { version: 2, kx, ky, order: best.order, lid: best.lid, ...m, rms: 0, loo: Number.isFinite(bestLoo) ? bestLoo : 0, error: null };
+  const se = features.reduce((s, f, i) => {
     const p = applyGazeModel(model, f);
-    return s + (p.x - targets[m].x) ** 2 + (p.y - targets[m].y) ** 2;
+    return s + (p.x - targets[i].x) ** 2 + (p.y - targets[i].y) ** 2;
   }, 0);
   model.rms = Math.sqrt(se / n);
+  if (!Number.isFinite(bestLoo)) model.loo = model.rms;
   return model;
 }
 
-export function applyGazeModel(m: GazeModel, f: number[]): P2 {
-  let x = m.wx[m.wx.length - 1], y = m.wy[m.wy.length - 1];
-  for (let j = 0; j < m.mean.length; j++) {
-    const z = (f[j] - m.mean[j]) / m.std[j];
-    x += m.wx[j] * z;
-    y += m.wy[j] * z;
-  }
-  return { x, y };
+export function applyGazeModel(m: GazeModel, f: readonly number[]): P2 {
+  return predict(m, inputsOf(f, m.kx, m.ky), m.order, m.lid);
 }
 
 export function isGazeModel(v: unknown): v is GazeModel {
   const m = v as GazeModel;
-  const nums = (a: unknown) => Array.isArray(a) && a.every((x) => typeof x === 'number' && Number.isFinite(x));
-  return !!m && nums(m.mean) && nums(m.std) && nums(m.wx) && nums(m.wy) &&
-    m.wx.length === m.mean.length + 1 && m.wy.length === m.wx.length && m.std.length === m.mean.length && typeof m.rms === 'number';
+  const num = (x: unknown) => typeof x === 'number' && Number.isFinite(x);
+  const nums = (a: unknown) => Array.isArray(a) && a.every(num);
+  if (!m || m.version !== 2 || (m.order !== 1 && m.order !== 2) || typeof m.lid !== 'boolean') return false;
+  const k = designRow([0, 0, 0], m.order, m.lid).length;
+  return num(m.kx) && num(m.ky) && nums(m.mean) && nums(m.std) && m.mean.length === 3 && m.std.length === 3 &&
+    nums(m.wx) && nums(m.wy) && m.wx.length === k && m.wy.length === k && num(m.rms) && num(m.loo) &&
+    (m.error === null || num(m.error));
+}
+
+/**
+ * Head check: while the eyes stay on one dot and the head gently turns or shifts, the right
+ * eye gain is the one that keeps the gaze point still. Searched over both signs, so a camera
+ * that reports head turn the other way round is handled too. Returns the priors (1) when
+ * the head hardly moved, or the eyes clearly did not stay on the dot.
+ */
+export function headGain(samples: number[][]): { kx: number; ky: number; moved: boolean } {
+  const variance = (xs: number[]) => {
+    const m = xs.reduce((a, b) => a + b, 0) / xs.length;
+    return xs.reduce((a, b) => a + (b - m) ** 2, 0) / xs.length;
+  };
+  const one = (axis: 'x' | 'y') => {
+    if (samples.length < 8) return null;
+    const at = (k: number) => variance(samples.map((f) => (axis === 'x' ? planePoint(f, k, 1).x : planePoint(f, 1, k).y)));
+    const headOnly = at(0);
+    // Under ~1 cm of head-driven movement there is nothing to learn from.
+    if (headOnly < 1) return null;
+    let bestK = 1, bestV = Infinity;
+    for (let i = 30; i <= 300; i++) {
+      for (const k of [i / 100, -i / 100]) {
+        const v = at(k);
+        if (v < bestV) { bestV = v; bestK = k; }
+      }
+    }
+    return bestV < 0.35 * headOnly ? bestK : null;
+  };
+  const kx = one('x'), ky = one('y');
+  return { kx: kx ?? 1, ky: ky ?? 1, moved: kx != null || ky != null };
+}
+
+/**
+ * Error on the check dots: mean distance between where the model puts each dot's robust
+ * reading and the dot, as a fraction of screen width. `aspect` = screen width / height.
+ */
+export function checkError(model: GazeModel, points: { samples: number[][]; t: P2 }[], aspect = 16 / 10): number | null {
+  const errs = points.filter((p) => p.samples.length >= 3).map((p) => {
+    const q = applyGazeModel(model, robustMean(p.samples));
+    return Math.hypot(q.x - p.t.x, (q.y - p.t.y) / aspect);
+  });
+  return errs.length ? errs.reduce((a, b) => a + b, 0) / errs.length : null;
 }
 
 /** Plain-language calibration quality from RMS error (0..1 screen units). */
 export function calibrationQuality(rms: number): 'good' | 'fair' | 'poor' {
   return rms < 0.06 ? 'good' : rms < 0.12 ? 'fair' : 'poor';
 }
+
+/** Readout from the check error (fraction of screen width): good, fair, or calibrate again. */
+export function accuracyLevel(error: number): 'good' | 'fair' | 'poor' {
+  return error < 0.08 ? 'good' : error < 0.15 ? 'fair' : 'poor';
+}
+
+/** The error to plan with: the measured one if the check ran, else leave-one-out. */
+export const modelError = (m: GazeModel) => m.error ?? m.loo;
 
 // ---------------------------------------------------------------- smoothing
 
@@ -267,6 +551,42 @@ export function snapTarget(p: P2, targets: Target[], maxDist: number, stickyId: 
     if (d < bestD) { bestD = d; best = t; }
   }
   return best && bestD <= maxDist ? best : null;
+}
+
+/**
+ * How far (px) the pointer may be from a button and still snap to it: at least 12% of the
+ * short side, more when the measured error is larger, and at least 20% on a board of a few
+ * big tiles. Capped so looking well away from every button chooses nothing.
+ */
+export function snapReach(width: number, height: number, error: number, board = false): number {
+  const short = Math.min(width, height);
+  const base = Math.max(0.12 * short, 1.5 * error * width, board ? 0.2 * short : 0);
+  return Math.min(base, 0.35 * short);
+}
+
+/**
+ * Slow drift correction. When the eyes choose a button, the person was looking at it, so
+ * the pointer's offset from its centre is part error. A small share of that offset is
+ * learned and added back to later points. Offsets too large to be drift are ignored, and
+ * the correction is capped, so one wrong choice cannot pull the pointer far.
+ */
+export class DriftCorrector {
+  offset: P2 = { x: 0, y: 0 };
+  constructor(public rate = 0.25, public max = 0.08, public ignoreBeyond = 0.25) {}
+
+  apply(p: P2): P2 { return { x: p.x + this.offset.x, y: p.y + this.offset.y }; }
+
+  /** `point`: the corrected pointer when the choice fired; `target`: the chosen button's centre (0..1 units). */
+  learn(point: P2, target: P2) {
+    const ex = target.x - point.x, ey = target.y - point.y;
+    if (Math.hypot(ex, ey) > this.ignoreBeyond) return;
+    let x = this.offset.x + this.rate * ex, y = this.offset.y + this.rate * ey;
+    const m = Math.hypot(x, y);
+    if (m > this.max) { x *= this.max / m; y *= this.max / m; }
+    this.offset = { x, y };
+  }
+
+  reset() { this.offset = { x: 0, y: 0 }; }
 }
 
 // ---------------------------------------------------------------- dwell

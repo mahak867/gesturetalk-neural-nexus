@@ -12,6 +12,8 @@ export interface HandStats {
   brightness: number | null;
   /** Smoothed movement of the hand per frame, in picture widths. */
   motion: number;
+  /** Picture width / height, so hand distances can be measured truly. */
+  aspect?: number;
 }
 
 export interface HandBox { minX: number; maxX: number; minY: number; maxY: number; size: number; cx: number; cy: number }

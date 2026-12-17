@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../hooks/useApp';
 import { useGlove } from '../hooks/useGlove';
 import { useProfiles } from '../hooks/useProfiles';
+import { builtinOutput, type BuiltinLive } from '../lib/builtinSigns';
 import { useTranslator, type Recognition } from '../hooks/useTranslator';
 import type { LiveRef } from '../hooks/useSegments';
 import type { SegmenterPhase } from '../lib/recognizer';
@@ -38,9 +39,10 @@ export function TranslateView({ onShow, goSigns, goHistory, openBoard, onTour }:
   const { active } = useProfiles();
   const now = inputKind(source, cameraMode);
   const mismatch = status === 'connected' && inputMismatch(active, now);
-  const { tokens, last, live, undo } = useTranslator();
+  const { tokens, last, live, undo, builtins } = useTranslator();
   const connected = status === 'connected';
-  const taught = !!active?.calibrated && (active?.signs.some((s) => s.samples.length > 0) ?? false);
+  // Built-in signs work with no teaching, so the hand camera can start straight away.
+  const taught = builtins.length > 0 || (!!active?.calibrated && (active?.signs.some((s) => s.samples.length > 0) ?? false));
 
   // Esc (or the "Not this one" card) takes the last sign back out of the sentence.
   useEffect(() => {
@@ -65,7 +67,7 @@ export function TranslateView({ onShow, goSigns, goHistory, openBoard, onTour }:
             action={{ label: 'Use demo glove', run: startDemo }}
             secondary={onTour && { label: 'Guided tour', run: onTour }}
           />
-        ) : mismatch && active?.input && now ? (
+        ) : mismatch && !builtins.length && active?.input && now ? (
           <Setup
             icon="w-signs"
             title={`${active.name.split(/\s+/)[0]}’s signs were taught with ${INPUT_NAMES[active.input]}`}
@@ -94,7 +96,7 @@ export function TranslateView({ onShow, goSigns, goHistory, openBoard, onTour }:
 function Inputs({ goHistory }: { goHistory: () => void }) {
   const { status, source, battery, cameraMode, cameraVideo, tracking, bleSupported, cameraSupported, startCamera, startDemo, connectBle, disconnect } = useGlove();
   const { active } = useProfiles();
-  const { live } = useTranslator();
+  const { live, builtins } = useTranslator();
   const { settings, setSettings, history } = useApp();
   const on = status === 'connected';
   const handCam = on && source === 'camera' && cameraMode === 'hand';
@@ -143,7 +145,7 @@ function Inputs({ goHistory }: { goHistory: () => void }) {
         <SourceRow
           icon="w-video"
           title="Hand signs"
-          sub={handCam ? `Camera · ${nSigns} ${nSigns === 1 ? 'sign' : 'signs'} taught` : cameraSupported ? 'Camera reads finger bends' : 'No camera in this browser'}
+          sub={handCam ? `Camera · ${builtins.length ? `${builtins.length} built-in + ` : ''}${nSigns} taught` : cameraSupported ? 'Camera reads finger bends' : 'No camera in this browser'}
           on={handCam}
           disabled={!cameraSupported}
           onChange={(v) => toggle(v, () => startCamera('hand'))}
@@ -239,8 +241,8 @@ function CameraFeed({ video }: { video: HTMLVideoElement }) {
 // ───────── centre: what was understood ─────────
 
 /** Reads the live segmenter state a few times a second (it lives in a ref, not React state). */
-function useLive(live: React.RefObject<LiveRef>) {
-  const [s, set] = useState<{ busy: boolean; hold: number; phase: SegmenterPhase; guess: string | null; pct: number }>({ busy: false, hold: 0, phase: 'rest', guess: null, pct: 0 });
+function useLive(live: React.RefObject<LiveRef>, builtin?: React.RefObject<BuiltinLive>) {
+  const [s, set] = useState<{ busy: boolean; hold: number; phase: SegmenterPhase; guess: string | null; pct: number; bi: string | null; biHold: number }>({ busy: false, hold: 0, phase: 'rest', guess: null, pct: 0, bi: null, biHold: 0 });
   useEffect(() => {
     let raf = 0;
     let lastAt = 0;
@@ -254,19 +256,24 @@ function useLive(live: React.RefObject<LiveRef>) {
       const hold = phase === 'active' ? Math.round((l?.holdProgress ?? 0) * SEGMENTS) / SEGMENTS : 0;
       const guess = phase === 'active' ? l?.guess?.signId ?? null : null;
       const pct = guess ? Math.round((l?.guess?.closeness ?? 0) * 20) * 5 : 0;
-      set((p) => (p.busy === busy && p.hold === hold && p.phase === phase && p.guess === guess && p.pct === pct ? p : { busy, hold, phase, guess, pct }));
+      const b = builtin?.current;
+      const bi = b?.sign && !b.done ? b.sign.id : null;
+      const biHold = bi ? Math.round((b?.progress ?? 0) * SEGMENTS) / SEGMENTS : 0;
+      set((p) => (p.busy === busy && p.hold === hold && p.phase === phase && p.guess === guess && p.pct === pct && p.bi === bi && p.biHold === biHold ? p : { busy, hold, phase, guess, pct, bi, biHold }));
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [live]);
+  }, [live, builtin]);
   return s;
 }
 
 function RecognitionStage({ last, live, onUndo, canUndo }: { last: Recognition | null; live: React.RefObject<LiveRef>; onUndo: () => void; canUndo: boolean }) {
   const { settings } = useApp();
-  const { practice, setPractice } = useTranslator();
+  const { practice, setPractice, builtins, builtinLive } = useTranslator();
   const { active } = useProfiles();
-  const { hold, phase, guess, pct: livePct } = useLive(live);
+  const { hold, phase: segPhase, guess, pct: livePct, bi, biHold } = useLive(live, builtinLive);
+  const biSign = bi ? builtins.find((b) => b.id === bi) : undefined;
+  const phase = biSign ? 'active' : segPhase;
   const liveSign = guess ? active?.signs.find((s) => s.id === guess) : undefined;
   const taught = active?.signs.filter((s) => s.samples.length > 0).length ?? 0;
   const [count, setCount] = useState(0);
@@ -308,11 +315,13 @@ function RecognitionStage({ last, live, onUndo, canUndo }: { last: Recognition |
           {phase === 'active' ? (
             <>
               <span className="eyebrow">Reading your sign · live</span>
-              <h2 className="talk-h text-[var(--ink-2)]">{liveSign ? `Looks like “${liveSign.output}”` : taught ? 'Reading…' : 'No signs taught yet'}</h2>
+              <h2 className="talk-h text-[var(--ink-2)]">{biSign ? `Looks like “${builtinOutput(biSign, active?.lang ?? 'en')}”` : liveSign ? `Looks like “${liveSign.output}”` : taught || builtins.length ? 'Reading…' : 'No signs taught yet'}</h2>
               <p className="mt-3 text-[15px] text-[var(--ink-2)]">
-                {liveSign
+                {biSign
+                  ? `Built-in sign. Keep holding: ${Math.round(biHold * 100)}% of the way.`
+                  : liveSign
                   ? `${livePct}% of the way to a match. Hold the shape still until the bar fills.`
-                  : taught
+                  : taught || builtins.length
                     ? 'Hold the shape still until the bar fills.'
                     : 'Teach Yes, No and Help on the Signs page first. Then they can be recognised here.'}
               </p>
@@ -365,7 +374,7 @@ function RecognitionStage({ last, live, onUndo, canUndo }: { last: Recognition |
         <span className="eyebrow">What I saw</span>
         <span className="talk-hold" aria-hidden>
           {Array.from({ length: SEGMENTS }, (_, i) => (
-            <i key={i} className={i < hold * SEGMENTS ? 'f' : ''} />
+            <i key={i} className={i < (biSign ? biHold : hold) * SEGMENTS ? 'f' : ''} />
           ))}
         </span>
         <span className="mono text-[12.5px] text-[var(--ink-2)]">

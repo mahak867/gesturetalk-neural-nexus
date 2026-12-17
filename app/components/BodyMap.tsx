@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { H, SHAPES, W, type RegionShape } from '../lib/bodymap/paths';
 import { REGION_BY_ID, type RegionId, type View } from '../lib/bodymap/regions';
 import type { Lang } from '../lib/vocab';
@@ -22,7 +22,8 @@ export interface BodyMapProps {
   className?: string;
 }
 
-const GUTTER = 150; // room beside a figure for leader-line labels
+const GUTTER = 160; // room beside a figure for leader-line labels
+type Gutter = 'left' | 'right' | 'both';
 const T: Record<string, Record<Lang, string>> = {
   map: { en: 'Body map: where does it hurt?', ta: 'உடல் வரைபடம்: எங்கே வலிக்கிறது?', hi: 'शरीर का नक्शा: दर्द कहाँ है?' },
   front: { en: 'Front', ta: 'முன்பக்கம்', hi: 'आगे' },
@@ -30,12 +31,6 @@ const T: Record<string, Record<Lang, string>> = {
   earlier: { en: 'earlier', ta: 'முன்பு', hi: 'पहले' },
 };
 
-// Every outline of a view in one path: drawn thick underneath as the body's silhouette,
-// so the thin gaps between muscles read as engraved seams.
-const SILHOUETTE: Record<View, string> = {
-  front: SHAPES.front.regions.map((r) => r.d).join('') + SHAPES.front.plain,
-  back: SHAPES.back.regions.map((r) => r.d).join('') + SHAPES.back.plain,
-};
 
 /** SVGElement has no click(); the gaze layer and the glove "select" call el.click() on [data-scan] targets. */
 function withClick(el: SVGGElement | null) {
@@ -54,6 +49,7 @@ function withClick(el: SVGGElement | null) {
  */
 export function BodyMap({ side = 'both', selected = [], previous = [], onSelect, dwellMs, lang, theme, className = '' }: BodyMapProps) {
   const root = useRef<HTMLDivElement>(null);
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const [tabStop, setTabStop] = useState<RegionId | null>(null);
   const [dwelling, setDwelling] = useState<RegionId | null>(null);
   const timer = useRef<number | null>(null);
@@ -116,14 +112,25 @@ export function BodyMap({ side = 'both', selected = [], previous = [], onSelect,
     >
       <style>{CSS}</style>
       {views.map((view) => {
-        const gutterLeft = side === 'both' && view === 'front';
-        const vb = gutterLeft ? `${-GUTTER} 0 ${W + GUTTER} ${H}` : `0 0 ${W + GUTTER} ${H}`;
+        // Side by side, labels go to the outer edges; a single view has room on both sides.
+        const gutter: Gutter = side !== 'both' ? 'both' : view === 'front' ? 'left' : 'right';
+        const vb = gutter === 'both' ? `${-GUTTER} 0 ${W + 2 * GUTTER} ${H}` : gutter === 'left' ? `${-GUTTER} 0 ${W + GUTTER} ${H}` : `0 0 ${W + GUTTER} ${H}`;
+        const pid = (id: RegionId) => `bm${uid}-${id}`;
         const shapes = SHAPES[view];
         return (
-          <figure key={view} className={`bm-view bm-view--${view}${gutterLeft ? ' bm-view--gl' : ''}`}>
+          <figure key={view} className={`bm-view bm-view--${view} bm-view--g${gutter[0]}`}>
             <figcaption className="bm-cap">{T[view][lang]}</figcaption>
             <svg viewBox={vb} className="bm-svg">
-              <path className="bm-sil" d={SILHOUETTE[view]} />
+              {/* Each outline is defined once and drawn three times with <use>: thick underneath as
+                  the body's silhouette (so the thin gaps between muscles read as engraved seams),
+                  as an invisible padded hit area, and as the visible muscle. */}
+              <defs>
+                {shapes.regions.map((r) => <path key={r.id} id={pid(r.id)} d={r.d} />)}
+              </defs>
+              <g className="bm-sil" aria-hidden>
+                {shapes.regions.map((r) => <use key={r.id} href={`#${pid(r.id)}`} />)}
+                {shapes.plain && <path d={shapes.plain} />}
+              </g>
               {shapes.plain && <path className="bm-plain" d={shapes.plain} />}
               {shapes.regions.map((r) => (
                 <HaloIf key={`h-${r.id}`} r={r} on={selected.includes(r.id)} />
@@ -171,14 +178,14 @@ export function BodyMap({ side = 'both', selected = [], previous = [], onSelect,
                       choose(r.id);
                     }}
                   >
-                    <path className="bm-hit" d={r.d} strokeWidth={hitPad(r)} />
-                    <path className="bm-shape" d={r.d} />
+                    <use className="bm-hit" href={`#${pid(r.id)}`} strokeWidth={hitPad(r)} />
+                    <use className="bm-shape" href={`#${pid(r.id)}`} />
                     {r.strands && <path className="bm-strand" d={r.strands} />}
                   </g>
                 );
               })}
               {shapes.details && <path className="bm-detail" d={shapes.details} />}
-              <Labels view={view} left={gutterLeft} selected={selected} previous={previous} lang={lang} />
+              <Labels view={view} gutter={gutter} selected={selected} previous={previous} lang={lang} />
             </svg>
           </figure>
         );
@@ -196,7 +203,7 @@ function hitPad(r: RegionShape): number {
 function HaloIf({ r, on }: { r: RegionShape; on: boolean }) {
   if (!on) return null;
   const [x, y, w, h] = r.box;
-  const rad = Math.min(Math.max(w, h) / 2 + 7, 70);
+  const rad = Math.min(Math.max(w, h) / 2 + 7, 56);
   return (
     <g className="bm-halo" aria-hidden>
       <circle cx={x + w / 2} cy={y + h / 2} r={rad + 13} className="bm-halo-2" />
@@ -205,38 +212,71 @@ function HaloIf({ r, on }: { r: RegionShape; on: boolean }) {
   );
 }
 
-function Labels({ view, left, selected, previous, lang }: { view: View; left: boolean; selected: RegionId[]; previous: RegionId[]; lang: Lang }) {
+/** Rough width budget (characters per line) for a label in the gutter; Tamil glyphs run wide. */
+const LINE_CHARS: Record<Lang, number> = { en: 19, hi: 19, ta: 13 };
+const LINE_CHARS_2: Record<Lang, number> = { en: 25, hi: 25, ta: 17 };
+
+/** Split a label into at most two lines at the space nearest the middle, when it is long. */
+function wrap(text: string, max: number): string[] {
+  if (text.length <= max) return [text];
+  const mid = text.length / 2;
+  let at = -1;
+  for (let i = 0; i < text.length; i++) if (text[i] === ' ' && (at < 0 || Math.abs(i - mid) < Math.abs(at - mid))) at = i;
+  if (at < 0) return [text];
+  return [text.slice(0, at), text.slice(at + 1)].map((t) => t.replace(/^\/ | \/$/g, '').trim());
+}
+
+const L1 = 17; // primary line height (SVG units)
+const L2 = 15; // secondary line height
+
+function Labels({ view, gutter, selected, previous, lang }: { view: View; gutter: Gutter; selected: RegionId[]; previous: RegionId[]; lang: Lang }) {
   const items = [
     ...selected.map((id) => ({ id, prev: false })),
     ...previous.filter((id) => !selected.includes(id)).map((id) => ({ id, prev: true })),
   ].filter(({ id }) => REGION_BY_ID[id]?.view === view);
   if (!items.length) return null;
-  const shapes = new Map(SHAPES[view].regions.map((r) => [r.id, r]));
-  const placed = items
-    .map((it) => {
-      const [x, y, w, h] = shapes.get(it.id)!.box;
-      return { ...it, ax: left ? x : x + w, ay: y + h / 2, ly: y + h / 2 };
-    })
-    .sort((p, q) => p.ay - q.ay);
-  // Keep labels from overlapping.
-  for (let i = 0; i < placed.length; i++) {
-    placed[i].ly = Math.min(Math.max(placed[i].ly, 24 + i * 40), H - 24);
-    if (i > 0 && placed[i].ly - placed[i - 1].ly < 40) placed[i].ly = placed[i - 1].ly + 40;
-  }
-  const tx = left ? -14 : W + 14;
   const second: Lang = lang === 'en' ? 'ta' : 'en';
+  const shapes = new Map(SHAPES[view].regions.map((r) => [r.id, r]));
+  const all = items.map((it) => {
+    const [x, y, w, h] = shapes.get(it.id)!.box;
+    const reg = REGION_BY_ID[it.id];
+    const left = gutter === 'left' || (gutter === 'both' && x + w / 2 < W / 2);
+    const one = wrap(reg.label[lang], LINE_CHARS[lang]);
+    const two = wrap(it.prev ? `${reg.label[second]} · ${T.earlier[lang]}` : reg.label[second], LINE_CHARS_2[second]);
+    const hgt = one.length * L1 + two.length * L2 + 8;
+    return { ...it, left, one, two, hgt, ax: left ? x : x + w, ay: y + h / 2, ly: y + h / 2 };
+  });
+  // Keep labels on each side from overlapping. ly is where the leader line meets the first line.
+  for (const onLeft of [true, false]) {
+    const col = all.filter((p) => p.left === onLeft).sort((p, q) => p.ay - q.ay);
+    let floor = 20;
+    for (const p of col) {
+      p.ly = Math.max(p.ly, floor);
+      floor = p.ly + p.hgt;
+    }
+    // If the last one ran off the bottom, push the column back up.
+    let over = col.length ? col[col.length - 1].ly + col[col.length - 1].hgt - 8 - H : 0;
+    for (let i = col.length - 1; i >= 0 && over > 0; i--) {
+      col[i].ly -= over;
+      over = i > 0 ? col[i - 1].ly + col[i - 1].hgt - col[i].ly : 0;
+    }
+  }
   return (
     <g className="bm-labels" aria-hidden>
-      {placed.map((p) => {
-        const reg = REGION_BY_ID[p.id];
+      {all.map((p) => {
+        const left = p.left;
+        const tx = left ? -14 : W + 14;
         const end = left ? tx + 6 : tx - 6;
+        const anchor = left ? 'end' : 'start';
         return (
           <g key={p.id} className={p.prev ? 'bm-lab bm-lab--prev' : 'bm-lab'}>
             <path className="bm-lead" d={`M${p.ax} ${p.ay}C${(p.ax + end) / 2} ${p.ay} ${(p.ax + end) / 2} ${p.ly} ${end} ${p.ly}`} />
             <circle className="bm-dot" cx={p.ax} cy={p.ay} r={p.prev ? 2 : 2.6} />
-            <text x={tx} y={p.ly - 2} textAnchor={left ? 'end' : 'start'} className="bm-t1">{reg.label[lang]}</text>
-            <text x={tx} y={p.ly + 15} textAnchor={left ? 'end' : 'start'} className="bm-t2">
-              {p.prev ? `${reg.label[second]} · ${T.earlier[lang]}` : reg.label[second]}
+            <text textAnchor={anchor} className="bm-t1">
+              {p.one.map((t, i) => <tspan key={i} x={tx} y={p.ly + 4 + i * L1}>{t}</tspan>)}
+            </text>
+            <text textAnchor={anchor} className="bm-t2">
+              {p.two.map((t, i) => <tspan key={i} x={tx} y={p.ly + 4 + p.one.length * L1 + i * L2}>{t}</tspan>)}
             </text>
           </g>
         );
@@ -282,7 +322,7 @@ const CSS = `
 @media (prefers-color-scheme: dark){:root:not([data-theme]) .bm:not([data-theme]){${NIGHT}}}
 .bm-view{margin:0;flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center}
 .bm-view--gl .bm-cap{padding-left:calc(100% * ${GUTTER} / ${W + GUTTER})}
-.bm-view:not(.bm-view--gl) .bm-cap{padding-right:calc(100% * ${GUTTER} / ${W + GUTTER})}
+.bm-view--gr .bm-cap{padding-right:calc(100% * ${GUTTER} / ${W + GUTTER})}
 .bm-cap{font-family:var(--mono, ui-monospace, monospace);font-size:11.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--bm-ink-3);margin-bottom:6px;width:100%;text-align:center;box-sizing:border-box}
 .bm-svg{width:100%;height:auto;display:block;overflow:visible;touch-action:manipulation;user-select:none}
 .bm-sil{fill:var(--bm-under);stroke:var(--bm-under);stroke-width:7;stroke-linejoin:round;pointer-events:none}

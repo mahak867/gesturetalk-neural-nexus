@@ -157,6 +157,23 @@ describe('BodyMap interaction', () => {
     expect(REGION_BY_ID[(document.activeElement as HTMLElement).dataset.region as RegionId].view).toBe('front');
   });
 
+  it('in a narrow box shows one view at a time with a flip button', () => {
+    let cb: ((e: { contentRect: { width: number } }[]) => void) | undefined;
+    vi.stubGlobal('ResizeObserver', class { constructor(f: typeof cb) { cb = f; } observe() {} disconnect() {} });
+    mount(() => {}, { selected: [] });
+    expect(host.querySelectorAll('svg.bm-svg').length).toBe(2);
+    act(() => cb!([{ contentRect: { width: 360 } }]));
+    expect(host.querySelectorAll('svg.bm-svg').length).toBe(1);
+    expect(host.querySelector('[data-region="chest-r"]')).not.toBeNull();
+    const flip = host.querySelector<HTMLButtonElement>('.bm-flip')!;
+    expect(flip.getAttribute('aria-label')).toBe('Show back');
+    expect(flip.hasAttribute('data-scan')).toBe(true);
+    act(() => flip.click());
+    expect(host.querySelector('[data-region="chest-r"]')).toBeNull();
+    expect(host.querySelector('[data-region="lower-back"]')).not.toBeNull();
+    vi.unstubAllGlobals();
+  });
+
   it('with dwell on, a held press selects after the dwell time and a plain tap does not', () => {
     vi.useFakeTimers();
     const onSelect = vi.fn();

@@ -22,13 +22,16 @@ export interface BodyMapProps {
   className?: string;
 }
 
-const GUTTER = 160; // room beside a figure for leader-line labels
+const GUTTER = 160;
+const NARROW = 560; // px: below this, 'both' flips between front and back // room beside a figure for leader-line labels
 type Gutter = 'left' | 'right' | 'both';
 const T: Record<string, Record<Lang, string>> = {
   map: { en: 'Body map: where does it hurt?', ta: 'உடல் வரைபடம்: எங்கே வலிக்கிறது?', hi: 'शरीर का नक्शा: दर्द कहाँ है?' },
   front: { en: 'Front', ta: 'முன்பக்கம்', hi: 'आगे' },
   back: { en: 'Back', ta: 'பின்பக்கம்', hi: 'पीछे' },
   earlier: { en: 'earlier', ta: 'முன்பு', hi: 'पहले' },
+  showFront: { en: 'Show front', ta: 'முன்பக்கம் காட்டு', hi: 'आगे का हिस्सा दिखाएँ' },
+  showBack: { en: 'Show back', ta: 'பின்பக்கம் காட்டு', hi: 'पीछे का हिस्सा दिखाएँ' },
 };
 
 
@@ -54,7 +57,21 @@ export function BodyMap({ side = 'both', selected = [], previous = [], onSelect,
   const [dwelling, setDwelling] = useState<RegionId | null>(null);
   const timer = useRef<number | null>(null);
   const pointerUsed = useRef(false);
-  const views: View[] = side === 'both' ? ['front', 'back'] : [side];
+  // Side by side needs room; in a narrow box (a phone) 'both' shows one view at a time
+  // with a flip button. Measured with a ResizeObserver, so nothing runs per frame.
+  const [narrow, setNarrow] = useState(false);
+  const [faceChoice, setFaceChoice] = useState<View | null>(null);
+  useEffect(() => {
+    const el = root.current;
+    if (side !== 'both' || !el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(([e]) => setNarrow(e.contentRect.width < NARROW));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [side]);
+  const lastSel = selected[selected.length - 1];
+  const face: View = faceChoice ?? (lastSel ? REGION_BY_ID[lastSel]?.view : undefined) ?? 'front';
+  const flipping = side === 'both' && narrow;
+  const views: View[] = side === 'both' ? (narrow ? [face] : ['front', 'back']) : [side];
   const allIds = views.flatMap((v) => SHAPES[v].regions.map((r) => r.id));
   const stop = tabStop && allIds.includes(tabStop) ? tabStop : selected.find((id) => allIds.includes(id)) ?? allIds[0];
 
@@ -80,6 +97,7 @@ export function BodyMap({ side = 'both', selected = [], previous = [], onSelect,
     for (const el of root.current.querySelectorAll<SVGGElement>('[data-region]')) {
       if (el === from) continue;
       const r = el.getBoundingClientRect();
+      if (!r.width && !r.height) continue;
       const dx = r.left + r.width / 2 - c0[0], dy = r.top + r.height / 2 - c0[1];
       const along = dx * dir[0] + dy * dir[1];
       if (along <= 2) continue;
@@ -111,9 +129,21 @@ export function BodyMap({ side = 'both', selected = [], previous = [], onSelect,
       style={dwellMs ? ({ '--bm-dwell': `${dwellMs}ms` } as CSSProperties) : undefined}
     >
       <style>{CSS}</style>
+      {flipping && (
+        <button
+          type="button"
+          data-scan=""
+          className="bm-flip"
+          aria-label={face === 'front' ? T.showBack[lang] : T.showFront[lang]}
+          onClick={() => setFaceChoice(face === 'front' ? 'back' : 'front')}
+        >
+          <svg viewBox="0 0 20 20" aria-hidden><path d="M4 7h11l-3-3M16 13H5l3 3" /></svg>
+          {face === 'front' ? T.back[lang] : T.front[lang]}
+        </button>
+      )}
       {views.map((view) => {
         // Side by side, labels go to the outer edges; a single view has room on both sides.
-        const gutter: Gutter = side !== 'both' ? 'both' : view === 'front' ? 'left' : 'right';
+        const gutter: Gutter = side !== 'both' ? 'both' : flipping ? 'right' : view === 'front' ? 'left' : 'right';
         const vb = gutter === 'both' ? `${-GUTTER} 0 ${W + 2 * GUTTER} ${H}` : gutter === 'left' ? `${-GUTTER} 0 ${W + GUTTER} ${H}` : `0 0 ${W + GUTTER} ${H}`;
         const pid = (id: RegionId) => `bm${uid}-${id}`;
         const shapes = SHAPES[view];
@@ -317,9 +347,12 @@ const NIGHT = `
 `;
 
 const CSS = `
-.bm{${DAY}display:flex;gap:0;align-items:flex-start;justify-content:center;width:100%;color:var(--bm-ink);-webkit-tap-highlight-color:transparent}
+.bm{${DAY}position:relative;display:flex;gap:0;align-items:flex-start;justify-content:center;width:100%;color:var(--bm-ink);-webkit-tap-highlight-color:transparent}
 .bm[data-theme="night"],[data-theme="night"] .bm:not([data-theme]){${NIGHT}}
 @media (prefers-color-scheme: dark){:root:not([data-theme]) .bm:not([data-theme]){${NIGHT}}}
+.bm-flip{position:absolute;top:0;right:0;z-index:1;display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 14px;border-radius:999px;border:1px solid var(--bm-stroke);background:var(--bm-fill);color:var(--bm-ink);font:600 14px/1 var(--ui, system-ui, sans-serif);cursor:pointer}
+.bm-flip svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.bm-flip:focus-visible{outline:2px solid var(--bm-ink);outline-offset:2px}
 .bm-view{margin:0;flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center}
 .bm-view--gl .bm-cap{padding-left:calc(100% * ${GUTTER} / ${W + GUTTER})}
 .bm-view--gr .bm-cap{padding-right:calc(100% * ${GUTTER} / ${W + GUTTER})}

@@ -716,7 +716,7 @@ button.chip:active { transform: scale(0.97); }
 .pain-meter i.f { background: var(--ink-2); }
 .pain-l.on .pain-meter i.f { background: var(--signal); }
 .pain-w { display: block; font-family: var(--display); font-size: 22px; font-weight: 600; font-stretch: 92%; line-height: 1.1; }
-.pain-o { display: block; font-size: 14px; opacity: 0.8; font-weight: 500; }
+.pain-o { display: block; font-size: 14px; opacity: 0.8; font-weight: 500; overflow-wrap: anywhere; }
 .pain-ex { width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--line-2); background: var(--card); font-family: var(--mono); font-size: 15px; }
 .pain-ex[aria-pressed='true'] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .pain-where { grid-area: where; padding: 20px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
@@ -863,3 +863,9 @@ button.chip:active { transform: scale(0.97); }
   .teach-rec b { font-size: 20px; }
   .teach-name { font-size: 30px; }
 }
+
+/* Width-based hiding for Ward components (their own display rules sit outside Tailwind's layer). */
+@media (max-width: 1279px) { .hide-lt-1280 { display: none !important; } }
+@media (max-width: 1199px) { .hide-lt-1200 { display: none !important; } }
+@media (max-width: 1099px) { .hide-lt-1100 { display: none !important; } }
+@media (max-width: 899px) { .hide-lt-900 { display: none !important; } }

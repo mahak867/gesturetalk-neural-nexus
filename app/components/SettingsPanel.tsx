@@ -126,7 +126,7 @@ export function SettingsPanel() {
             <option value="">Automatic</option>
             {langVoices.map((v) => <option key={v.voiceURI} value={v.voiceURI}>{v.name}</option>)}
           </select>
-          <button type="button" className={input} onClick={() => speak(VOICE_TEST[s.lang], s)}>
+          <button type="button" className="chip shrink-0" onClick={() => speak(VOICE_TEST[s.lang], s)}>
             ▶ Test
           </button>
         </div>
@@ -238,7 +238,7 @@ export function SettingsPanel() {
                 <option value={9}>9 dots</option>
                 <option value={5}>5 dots</option>
               </select>
-              <button type="button" className={input} onClick={requestGazeCalibration}>Recalibrate</button>
+              <button type="button" className="chip shrink-0" onClick={requestGazeCalibration}>Recalibrate</button>
             </div>
           </Row>
         </>

@@ -77,10 +77,10 @@ export function LookView({ onExit }: { onExit: () => void }) {
         <span className="flex-1" />
         {looking ? (
           <>
-            <button type="button" className="chip max-[899px]:hidden" onClick={requestGazeCalibration}>
+            <button type="button" className="chip hide-lt-900" onClick={requestGazeCalibration}>
               <Icon name="w-target" /> Calibrate again
             </button>
-            <span className="chip max-[1099px]:hidden">{mode}</span>
+            <span className="chip hide-lt-1100">{mode}</span>
           </>
         ) : (
           <button type="button" className="chip chip--on" disabled={!cameraSupported} onClick={startEyes}>
@@ -137,14 +137,14 @@ export function LookView({ onExit }: { onExit: () => void }) {
             <span>{faceOn ? 'Nothing is chosen while paused' : 'Needs the face camera'}</span>
           </span>
         </button>
-        <button type="button" className="card look-st look-btn max-[899px]:hidden" onClick={onExit}>
+        <button type="button" className="card look-st look-btn hide-lt-900" onClick={onExit}>
           <Icon name="w-back" className="text-[22px]" />
           <span>
             <b>Back to Talk</b>
             <span>Nothing is spoken</span>
           </span>
         </button>
-        <div className="card look-st max-[1199px]:hidden">
+        <div className="card look-st hide-lt-1200">
           <Icon name="w-speak" className="text-[22px]" />
           <span>
             <b>Speaks in {voice}</b>

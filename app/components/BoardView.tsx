@@ -38,8 +38,8 @@ export function BoardView({ sub, setSub, onShow }: { sub: BoardSub; setSub: (s: 
           ))}
         </div>
         <span className="flex-1" />
-        <span className="chip max-[1279px]:hidden"><Icon name="w-look" /> Look to choose works here</span>
-        <span className="chip max-[1099px]:hidden">Fixed layout · never moves</span>
+        <span className="chip hide-lt-1280"><Icon name="w-look" /> Look to choose works here</span>
+        <span className="chip hide-lt-1100">Fixed layout · never moves</span>
       </header>
       <div key={sub} className="fade-in boards-body">
         {board && <PhraseBoard board={board} />}

@@ -25,7 +25,8 @@ import { DemoPad } from './DemoPad';
 import { Glove3D } from './Glove3D';
 import { Icon } from './Icon';
 import { Ring } from './Ring';
-import { builtinOutput } from '../lib/builtinSigns';
+import { BUILTINS, builtinOutput, type BuiltinSign } from '../lib/builtinSigns';
+import { SignPicture } from './SignPicture';
 
 /** Time to read the prompt before "Go". */
 const READY_MS = 2000;
@@ -285,7 +286,7 @@ export function AccuracyTest({ onClose, extraSigns = NO_EXTRA }: { onClose: () =
           <div className="teach-side">
             <section aria-live="assertive" className="card grid gap-4 p-6">
               <span className="eyebrow">{paused ? 'Paused' : phase === 'ready' ? 'Get ready' : phase === 'go' ? 'Go' : 'Result'}</span>
-              <Prompt trial={trial} label={labelOf(trial.signId ?? null)} />
+              <Prompt trial={trial} label={labelOf(trial.signId ?? null)} builtin={BUILTINS.find((b) => 'builtin:' + b.id === trial.signId)} />
               {phase === 'result' && lastResult ? (
                 <TrialOutcome r={lastResult} labelOf={labelOf} />
               ) : (
@@ -346,7 +347,7 @@ export function AccuracyTest({ onClose, extraSigns = NO_EXTRA }: { onClose: () =
   );
 }
 
-function Prompt({ trial, label }: { trial: PlannedTrial; label: string }) {
+function Prompt({ trial, label, builtin }: { trial: PlannedTrial; label: string; builtin?: BuiltinSign }) {
   if (trial.kind === 'rest') {
     return (
       <div>
@@ -364,9 +365,14 @@ function Prompt({ trial, label }: { trial: PlannedTrial; label: string }) {
     );
   }
   return (
-    <div>
-      <p className="text-[16px] text-[var(--ink-2)]">Sign:</p>
-      <p className="teach-name">{label}</p>
+    <div className="flex items-center gap-4">
+      {/* A built-in sign shows its picture, so the person knows the shape to make. */}
+      {builtin && <SignPicture shape={builtin.pose} size={96} />}
+      <div>
+        <p className="text-[16px] text-[var(--ink-2)]">Sign:</p>
+        <p className="teach-name">{label}</p>
+        {builtin && <p className="text-[14px] leading-snug text-[var(--ink-3)]">{builtin.how}</p>}
+      </div>
     </div>
   );
 }

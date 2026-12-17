@@ -7,6 +7,7 @@ import { describeVoice, speak, speechSupported, VOICE_TEST } from '../lib/speech
 import { isLang, LANGS } from '../lib/vocab';
 import { SAMPLE_WARD, type Activation, type GazeSelect, type Theme, type Ward } from '../lib/settings';
 import { requestGazeCalibration } from './GazeLayer';
+import { AccuracyTest } from './AccuracyTest';
 
 function Row({ label, hint, children, wide }: { label: string; hint?: string; children: ReactNode; wide?: boolean }) {
   return (
@@ -97,6 +98,7 @@ export function SettingsPanel() {
   const { settings: s, setSettings } = useApp();
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const aiAvailable = useAiAvailable();
+  const [testing, setTesting] = useState(false);
 
   useEffect(() => {
     if (!speechSupported()) return;
@@ -204,7 +206,18 @@ export function SettingsPanel() {
       </Row>
 
       <Toggle label="Learn from use" hint="Signs that are recognised and not undone become new practice, so the glove keeps up as movement changes." on={s.learnFromUse} onChange={(v) => setSettings({ learnFromUse: v })} />
+
+      <div className="set-row">
+        <span className="set-txt">
+          <span className="set-l">Accuracy test</span>
+          <span className="set-h">A few minutes of prompted signs. Shows how often each sign is recognised, with numbers you can quote. Nothing is spoken or learned.</span>
+        </span>
+        <span className="set-c set-c--end">
+          <button type="button" className="chip" onClick={() => setTesting(true)}>Check accuracy</button>
+        </span>
+      </div>
       </Group>
+      {testing && <AccuracyTest onClose={() => setTesting(false)} />}
 
       <Group title="Carer’s questions">
       <Toggle label="Carer asks: suggest replies" hint="Shows the carer's question, spoken or typed, with three answers to pick. Off by default. Typing works offline; next to the microphone the app says whether this browser turns speech into text on the device or online." on={s.listen} onChange={(v) => setSettings({ listen: v })} />

@@ -5,7 +5,7 @@ import { useGlove } from '../hooks/useGlove';
 import { useProfiles } from '../hooks/useProfiles';
 import type { LiveRef } from '../hooks/useSegments';
 import type { SegmenterPhase } from '../lib/recognizer';
-import { coach, COACH_TEXT, HAND_BONES, isGood, type CoachState } from '../lib/cameraCoach';
+import { coach, coachLine, HAND_BONES, isGood, type CoachState } from '../lib/cameraCoach';
 import { shapePose, SHAPE_NAMES, type ShapeId } from '../lib/handShapes';
 import { CameraHelp } from './CameraHelp';
 
@@ -120,14 +120,10 @@ export function CameraCoach({ video, live, guide, height = 'h-[200px]', autoHelp
   }, [cameraStats, live]);
 
   const good = isGood(state);
-  const busy = phase === 'active';
-  const text = !good
-    ? COACH_TEXT[state]
-    : phase === 'active'
-      ? 'Reading the sign. Hold it still…'
-      : phase === 'holding'
-        ? 'Got it. Relax your hand to sign again.'
-        : COACH_TEXT[state];
+  const taught = active?.signs.filter((x) => x.samples.length > 0).length ?? 0;
+  const noSigns = showGuess && taught === 0;
+  const busy = phase === 'active' && !noSigns;
+  const text = coachLine(state, phase, { needsSigns: showGuess, taught });
   const guessSign = showGuess && guess && busy ? active?.signs.find((s) => s.id === guess.id) : undefined;
 
   return (

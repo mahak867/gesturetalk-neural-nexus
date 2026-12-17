@@ -77,7 +77,7 @@ export function LookView({ onExit }: { onExit: () => void }) {
         <span className="flex-1" />
         {looking ? (
           <>
-            <button type="button" className="chip hide-lt-900" onClick={requestGazeCalibration}>
+            <button type="button" className="chip" onClick={requestGazeCalibration}>
               <Icon name="w-target" /> Calibrate again
             </button>
             <span className="chip hide-lt-1100">{mode}</span>
@@ -89,7 +89,7 @@ export function LookView({ onExit }: { onExit: () => void }) {
         )}
       </header>
 
-      <div className="look-grid">
+      <div className="look-grid" data-gaze-board>
         {p.tiles.map((x, i) => (
           <Key key={`${page}-${x.id}`} label={x.say[lang]} className={`look-tile ${x.urgent ? 'urgent' : ''}`} onActivate={() => say(x.say[lang], { urgent: x.urgent })}>
             <span className="look-top">

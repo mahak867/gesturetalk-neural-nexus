@@ -8,7 +8,7 @@
 // The React side (app/components/Tour.tsx) plays the steps.
 
 import { dayKey, type DayStat } from './drift';
-import { calibrationTargets, fitGazeModel, type GazeFeatures, type GazeModel, type P2 } from './gaze';
+import { calibrationTargets, F, fitGazeModel, forwardGaze, robustMean, type GazeFeatures, type GazeModel, type P2 } from './gaze';
 import type { Profile, Sign } from './profiles';
 import { resample, Segmenter, type Seq } from './recognizer';
 import { features } from './sensors';
@@ -235,24 +235,25 @@ export function demoProfile(rest = demoRest()): Profile {
 // ---------------------------------------------------------------- scripted eyes
 
 /**
- * Synthetic eye reading for someone looking at screen point p (0..1): iris position within
- * the eye plus a little head turn, with sensor noise. Roughly the ranges the face camera
- * gives, so the real calibration fit and filters see realistic numbers.
+ * Synthetic eye reading for someone looking at screen point p (0..1): the gaze forward
+ * model (iris inside the eye, lids, a slightly restless head) plus sensor noise, so the real
+ * calibration fit and filters see realistic numbers.
  */
 export function syntheticEye(p: P2, rand: () => number, noise = 0.004): GazeFeatures {
   const n = () => (rand() - 0.5) * 2 * noise;
-  return [0.5 + 0.18 * (p.x - 0.5) + n(), 0.5 + 0.12 * (p.y - 0.5) + n(), 6 * (p.x - 0.5) + n() * 20, 4 * (p.y - 0.5) + n() * 20];
+  const f = forwardGaze(p, { yaw: n() * 3, pitch: n() * 3, tx: n() * 50, ty: n() * 50, tz: -50 });
+  f[F.h] += n();
+  f[F.v] += n();
+  f[F.open] += n();
+  return f;
 }
 
 /** A simulated 9-dot calibration, fitted with the app's own least-squares gaze model. */
 export function simulatedGazeModel(seed = 7): GazeModel {
   const rand = rng(seed);
   const dots = calibrationTargets(9);
-  const feats = dots.map((d) => {
-    const reads = Array.from({ length: 12 }, () => syntheticEye(d, rand));
-    return reads[0].map((_, j) => reads.reduce((s, r) => s + r[j], 0) / reads.length);
-  });
-  return fitGazeModel(feats, dots, 0.05)!;
+  const feats = dots.map((d) => robustMean(Array.from({ length: 12 }, () => syntheticEye(d, rand))));
+  return fitGazeModel(feats, dots)!;
 }
 
 export interface GazeKey {

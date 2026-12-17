@@ -14,8 +14,7 @@ import { Sheet } from './Sheet';
 import { Icon } from './Icon';
 import { otherLangs } from '../lib/phrasebook';
 import { activeBuiltins, BUILTINS, builtinOutput } from '../lib/builtinSigns';
-import { shapePose, type ShapeId } from '../lib/handShapes';
-import { HAND_BONES } from '../lib/cameraCoach';
+import { SignPicture } from './SignPicture';
 
 const ACTION_LABEL: Record<SignAction, string> = {
   say: 'Word / phrase',
@@ -215,7 +214,7 @@ function Builtins({ lang, taught, onAdd }: { lang: string; taught: Sign[]; onAdd
           const on = inForce.has(b.id);
           return (
             <li key={b.id} data-builtin={b.id} className={`grid justify-items-center gap-1.5 rounded-2xl border border-[var(--line)] p-3 text-center ${on ? '' : 'opacity-55'}`}>
-              <HandSketch shape={b.pose} />
+              <SignPicture shape={b.pose} />
               <b className="text-[15px] leading-snug">{builtinOutput(b, lang)}</b>
               <span className="text-[12.5px] leading-snug text-[var(--ink-3)]">{b.how}</span>
               {!on && <span className="tag">Replaced by your own</span>}
@@ -225,19 +224,6 @@ function Builtins({ lang, taught, onAdd }: { lang: string; taught: Sign[]; onAdd
         })}
       </ul>
     </section>
-  );
-}
-
-function HandSketch({ shape, size = 72 }: { shape: ShapeId; size?: number }) {
-  const pts = shapePose(shape);
-  return (
-    <svg width={size} height={size} viewBox="0 0 1 1" aria-hidden className="rounded-xl bg-[var(--surface-2,rgba(0,0,0,0.04))]">
-      <g stroke="currentColor" strokeWidth={0.035} strokeLinecap="round" fill="none" opacity={0.85}>
-        {HAND_BONES.map(([a, b]) => (
-          <line key={`${a}-${b}`} x1={pts[a].x} y1={pts[a].y} x2={pts[b].x} y2={pts[b].y} />
-        ))}
-      </g>
-    </svg>
   );
 }
 

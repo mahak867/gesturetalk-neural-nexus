@@ -4,7 +4,8 @@
 
 import { faceToFrame, handToFrame, Upsampler, yawPitchFromMatrix, type CameraMode, type Point } from './camera';
 import type { Frame } from './sensors';
-import { blinkAmount, gazeFeatures, irisRatio, meshEAR, type GazeFeatures } from './gaze';
+import { blinkAmount, gazeFeatures, irisRatio, meshEAR, OneEuro, type GazeFeatures } from './gaze';
+import { handMotion, lumaOf, type HandStats } from './cameraCoach';
 
 /** Per camera frame in face mode: gaze features (null without iris points) and how closed the eyes are. */
 export interface FaceObservation {
@@ -19,6 +20,27 @@ export interface CameraRun {
   stop: () => void;
   /** True while the camera currently sees a hand (hand mode) or a face (face mode). */
   tracking: () => boolean;
+  /** Hand mode: the latest hand points, picture brightness and movement, for framing help. */
+  stats: () => HandStats;
+}
+
+/**
+ * Smooths hand points with a One Euro filter per coordinate: steady when the hand is
+ * still (camera jitter no longer looks like movement, so held signs are caught), and
+ * quick to follow real movement.
+ */
+export class LandmarkSmoother {
+  private f: OneEuro[] = [];
+  constructor(private minCutoff = 1.2, private beta = 0.6) {}
+  push(lm: Point[], tMs: number): Point[] {
+    if (this.f.length !== lm.length * 3) this.f = Array.from({ length: lm.length * 3 }, () => new OneEuro(this.minCutoff, this.beta));
+    return lm.map((p, i) => ({
+      x: this.f[i * 3].filter(p.x, tMs),
+      y: this.f[i * 3 + 1].filter(p.y, tMs),
+      z: this.f[i * 3 + 2].filter(p.z, tMs),
+    }));
+  }
+  reset() { this.f = []; }
 }
 
 const WASM_PATH = '/mediapipe';
@@ -44,6 +66,14 @@ export async function startCamera(
 
   let stopped = false;
   let seen = false;
+  const stats: HandStats = { landmarks: null, brightness: null, motion: 0 };
+  // Brightness from a tiny copy of the picture, a few times a second.
+  const probe = document.createElement('canvas');
+  probe.width = 32;
+  probe.height = 24;
+  const probeCtx = probe.getContext('2d', { willReadFrequently: true });
+  let probeAt = 0;
+  const smoother = new LandmarkSmoother();
   const stopStream = () => stream.getTracks().forEach((t) => t.stop());
 
   try {
@@ -81,10 +111,28 @@ export async function startCamera(
         lastVideoTime = video.currentTime;
         const dt = prevT ? now - prevT : 33;
         let out: { frame: Frame; dir: Point } | null = null;
+        if (probeCtx && now - probeAt > 300) {
+          probeAt = now;
+          try {
+            probeCtx.drawImage(video, 0, 0, probe.width, probe.height);
+            stats.brightness = lumaOf(probeCtx.getImageData(0, 0, probe.width, probe.height).data);
+          } catch {
+            /* a frame that cannot be read yet: keep the last value */
+          }
+        }
         if (mode === 'hand') {
           const r = (detector as import('@mediapipe/tasks-vision').HandLandmarker).detectForVideo(video, now);
-          const lm = r.landmarks?.[0];
-          if (lm) out = handToFrame(lm, prevDir, dt, seq++);
+          const raw = r.landmarks?.[0];
+          if (raw) {
+            const lm = smoother.push(raw, now);
+            stats.motion = stats.motion * 0.7 + handMotion(stats.landmarks, lm) * 0.3;
+            stats.landmarks = lm;
+            out = handToFrame(lm, prevDir, dt, seq++);
+          } else {
+            smoother.reset();
+            stats.landmarks = null;
+            stats.motion = 0;
+          }
         } else {
           const r = (detector as import('@mediapipe/tasks-vision').FaceLandmarker).detectForVideo(video, now);
           const cats = r.faceBlendshapes?.[0]?.categories;
@@ -126,6 +174,7 @@ export async function startCamera(
         video.srcObject = null;
       },
       tracking: () => seen,
+      stats: () => stats,
     };
   } catch (e) {
     stopStream();

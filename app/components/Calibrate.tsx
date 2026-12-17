@@ -5,6 +5,8 @@ import { useGlove } from '../hooks/useGlove';
 import { useProfiles } from '../hooks/useProfiles';
 import { activeFingers, features, FINGERS, sensorFaults, type Calibration, type Frame } from '../lib/sensors';
 import { SHAPES } from '../lib/simulator';
+import { inputKind } from '../lib/profiles';
+import { CameraCoach } from './CameraCoach';
 import { Sheet } from './Sheet';
 import { Icon } from './Icon';
 
@@ -19,7 +21,9 @@ const mean = (rows: number[][]) => rows[0].map((_, i) => rows.reduce((a, r) => a
  * are detected and ignored instead of breaking recognition.
  */
 export function Calibrate({ onClose }: { onClose: () => void }) {
-  const { subscribe, demo } = useGlove();
+  const { subscribe, demo, source, cameraMode, cameraVideo } = useGlove();
+  const handCam = source === 'camera' && cameraMode === 'hand' && !!cameraVideo;
+  const what = source === 'camera' ? 'camera' : 'glove';
   const { active, update } = useProfiles();
   const [step, setStep] = useState<Step>('intro');
   const [progress, setProgress] = useState(0);
@@ -59,7 +63,7 @@ export function Calibrate({ onClose }: { onClose: () => void }) {
     if (!result) return;
     const act = activeFingers(result);
     const rest = mean(relaxedFrames.current.map((f) => features(f, result, act)));
-    update({ calibration: result, rest, calibrated: true });
+    update({ calibration: result, rest, calibrated: true, input: inputKind(source, cameraMode) ?? undefined });
     onClose();
   };
 
@@ -67,10 +71,14 @@ export function Calibrate({ onClose }: { onClose: () => void }) {
   const faults = result ? sensorFaults(result) : [];
 
   return (
-    <Sheet title={`Calibrate glove${active ? ` for ${active.name}` : ''}`} onClose={onClose}>
+    <Sheet title={`Calibrate ${what}${active ? ` for ${active.name}` : ''}`} onClose={onClose}>
       {step === 'intro' && (
         <div className="grid gap-4">
-          <p>Takes about 10 seconds. Do it once per person, and again if the glove is put on differently.</p>
+          <p>
+            {handCam
+              ? 'Takes about 10 seconds. Do it once per person with the camera on, and again if the light or seat changes a lot.'
+              : 'Takes about 10 seconds. Do it once per person, and again if the glove is put on differently.'}
+          </p>
           <ol className="grid gap-2">
             <li className="rounded-xl bg-[var(--surface-2)] p-3"><b>1.</b> Rest the hand, fully relaxed.</li>
             <li className="rounded-xl bg-[var(--surface-2)] p-3"><b>2.</b> Bend the fingers as far as is comfortable — a gentle fist. Only bend what moves; that’s fine.</li>
@@ -81,7 +89,11 @@ export function Calibrate({ onClose }: { onClose: () => void }) {
 
       {(step === 'relaxed' || step === 'bent') && (
         <div className="grid place-items-center gap-4 py-4 text-center">
-          <span aria-hidden className="text-[4rem]">{step === 'relaxed' ? '🖐️' : '✊'}</span>
+          {handCam && cameraVideo ? (
+            <div className="w-full"><CameraCoach video={cameraVideo} guide={step === 'relaxed' ? 'open' : 'fist'} height="h-[220px]" autoHelp={false} /></div>
+          ) : (
+            <span aria-hidden className="text-[4rem]">{step === 'relaxed' ? '🖐️' : '✊'}</span>
+          )}
           <p className="text-[1.4em] font-bold" aria-live="assertive">
             {step === 'relaxed' ? 'Relax the hand…' : 'Now bend the fingers…'}
           </p>

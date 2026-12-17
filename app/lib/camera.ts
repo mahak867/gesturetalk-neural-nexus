@@ -74,6 +74,20 @@ export function angularVelocity(prev: Point | null, cur: Point, dtMs: number): [
   return [axis.x * speed, axis.y * speed, axis.z * speed];
 }
 
+/**
+ * Camera depth jitter makes the palm look as if it is always turning a little. Turning
+ * slower than this (deg/s) is treated as none, so a held sign reads as still.
+ */
+export const GYRO_DEADBAND = 45;
+
+/** Shrinks an angular velocity by the deadband (anything slower becomes zero). */
+export function deadband(g: [number, number, number], limit = GYRO_DEADBAND): [number, number, number] {
+  const m = Math.hypot(...g);
+  if (m <= limit) return [0, 0, 0];
+  const k = (m - limit) / m;
+  return [g[0] * k, g[1] * k, g[2] * k];
+}
+
 /** Hand landmarks → Frame. `prevDir` is the previous palm normal (for turning speed). */
 export function handToFrame(lm: Point[], prevDir: Point | null, dtMs: number, seq: number): { frame: Frame; dir: Point } {
   const bends = fingerBends(lm);
@@ -83,7 +97,7 @@ export function handToFrame(lm: Point[], prevDir: Point | null, dtMs: number, se
     frame: {
       flex: bends.map(toMv) as Frame['flex'],
       accel: [dir.x, dir.y, dir.z],
-      gyro: angularVelocity(prevDir, dir, dtMs),
+      gyro: deadband(angularVelocity(prevDir, dir, dtMs)),
       button: false,
       seq: seq & 0x7f,
     },

@@ -5,7 +5,9 @@ import { useGlove } from '../hooks/useGlove';
 import { useProfiles } from '../hooks/useProfiles';
 import { useTranslator } from '../hooks/useTranslator';
 import { classify, dtw, resample, type Seq } from '../lib/recognizer';
-import { mergeSamples, SAMPLES_PER_SIGN, type Sign } from '../lib/profiles';
+import { mergeSamples, SAMPLES_PER_SIGN, STARTER_SIGNS, type Sign } from '../lib/profiles';
+import { shapeForSign } from '../lib/handShapes';
+import { CameraCoach } from './CameraCoach';
 import { DemoPad } from './DemoPad';
 import { Glove3D } from './Glove3D';
 import { Icon } from './Icon';
@@ -22,7 +24,9 @@ import { otherLangs } from '../lib/phrasebook';
 export function RecordSign({ sign, onClose, replace = false }: { sign: Sign; onClose: () => void; replace?: boolean }) {
   const { active, updateSign } = useProfiles();
   const { setCapture, live, resetSignLog } = useTranslator();
-  const { buzz, status } = useGlove();
+  const { buzz, status, source, cameraMode, cameraVideo } = useGlove();
+  const handCam = status === 'connected' && source === 'camera' && cameraMode === 'hand' && !!cameraVideo;
+  const guide = shapeForSign(sign.output, STARTER_SIGNS.find((x) => x.output === sign.output)?.tip ?? '');
   const { settings } = useApp();
   const [samples, setSamples] = useState<Seq[]>([]);
   const [warning, setWarning] = useState('');
@@ -94,10 +98,10 @@ export function RecordSign({ sign, onClose, replace = false }: { sign: Sign; onC
 
       <div className="teach-body">
         <section aria-label="Live hand" className="card teach-stage">
-          <p className="eyebrow">{status === 'connected' ? 'Live · sensors on this device' : 'Not connected'}</p>
+          <p className="eyebrow">{handCam ? 'Live · camera, skeleton only' : status === 'connected' ? 'Live · sensors on this device' : 'Not connected'}</p>
           {status !== 'connected' && <p role="alert" className="rounded-xl bg-[var(--signal-wash)] p-3">Connect the glove (or the demo glove) first.</p>}
           <div className="teach-glove">
-            <Glove3D live={live} height="h-[300px]" />
+            {handCam && cameraVideo ? <CameraCoach video={cameraVideo} live={live} guide={guide} height="h-[300px]" /> : <Glove3D live={live} height="h-[300px]" />}
             <Bends live={live} />
           </div>
           <DemoPad compact />

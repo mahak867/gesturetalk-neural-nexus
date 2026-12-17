@@ -4,7 +4,7 @@
 
 import type { Point } from './camera';
 
-export type ShapeId = 'open' | 'fist' | 'thumbUp' | 'point' | 'two';
+export type ShapeId = 'open' | 'fist' | 'thumbUp' | 'thumbDown' | 'point' | 'two' | 'three' | 'pinky' | 'callMe' | 'ok' | 'bunched';
 
 export const SHAPE_NAMES: Record<ShapeId, string> = {
   open: 'Open hand',
@@ -12,6 +12,12 @@ export const SHAPE_NAMES: Record<ShapeId, string> = {
   thumbUp: 'Thumb up',
   point: 'Point with one finger',
   two: 'Two fingers up',
+  thumbDown: 'Thumb down',
+  three: 'Three fingers up',
+  pinky: 'Little finger up',
+  callMe: 'Thumb and little finger out',
+  ok: 'OK circle',
+  bunched: 'Fingertips together',
 };
 
 /** Bend per finger (thumb, index, middle, ring, pinky), 0 straight .. 1 curled. */
@@ -21,6 +27,12 @@ const BENDS: Record<ShapeId, number[]> = {
   thumbUp: [0, 1, 1, 1, 1],
   point: [0.8, 0, 1, 1, 1],
   two: [0.8, 0, 0, 1, 1],
+  thumbDown: [0, 1, 1, 1, 1],
+  three: [0.8, 0, 0, 0, 1],
+  pinky: [0.8, 1, 1, 1, 0],
+  callMe: [0, 1, 1, 1, 0],
+  ok: [0, 0, 0, 0, 0],
+  bunched: [0, 0, 0, 0, 0],
 };
 
 // Palm-up hand in a 1×1 box: wrist bottom centre, fingers pointing up.
@@ -58,11 +70,38 @@ export function handPose(bends: number[]): Point[] {
 
 export function shapePose(id: ShapeId): Point[] {
   const pts = handPose(BENDS[id]);
-  if (id !== 'thumbUp') return pts;
-  // Thumb up: point the thumb straight up from its base, longer than in the palm view.
-  const [b0, b1] = [pts[2], pts[2]];
-  pts[3] = { x: b0.x - 0.02, y: b0.y - 0.16, z: 0 };
-  pts[4] = { x: b1.x - 0.03, y: b1.y - 0.28, z: 0 };
+  if (id === 'thumbUp' || id === 'thumbDown') {
+    // Thumb up: point the thumb straight up from its base, longer than in the palm view.
+    const b = pts[2];
+    pts[3] = { x: b.x - 0.01, y: b.y - 0.2, z: 0 };
+    pts[4] = { x: b.x, y: b.y - 0.42, z: 0 };
+    // Thumb down is the same hand turned over.
+    if (id === 'thumbDown') return pts.map((p) => ({ x: 1 - p.x, y: 1.05 - p.y, z: 0 }));
+    return pts;
+  }
+  if (id === 'ok') {
+    // Thumb tip and index tip meet in a circle; the other three fingers stay up.
+    const meet = { x: (pts[4].x + pts[8].x) / 2 + 0.03, y: (pts[4].y + pts[8].y) / 2 + 0.1, z: 0 };
+    pts[3] = { x: (pts[2].x + meet.x) / 2 - 0.03, y: (pts[2].y + meet.y) / 2, z: 0 };
+    pts[4] = meet;
+    pts[6] = { x: pts[5].x - 0.02, y: pts[5].y - 0.1, z: 0 };
+    pts[7] = { x: (pts[6].x + meet.x) / 2 - 0.02, y: (pts[6].y + meet.y) / 2 - 0.03, z: 0 };
+    pts[8] = { x: meet.x + 0.01, y: meet.y - 0.005, z: 0 };
+    return pts;
+  }
+  if (id === 'bunched') {
+    // All five fingertips meet above the palm, like asking for food.
+    const meet = { x: 0.5, y: 0.2, z: 0 };
+    for (const [base, tip] of [[2, 4], [5, 8], [9, 12], [13, 16], [17, 20]]) {
+      const b = pts[base];
+      for (let j = base + 1; j <= tip; j++) {
+        const t = (j - base) / (tip - base);
+        const jitter = (j - base) * 0.004 * (base % 3 - 1);
+        pts[j] = { x: b.x + (meet.x - b.x) * t + jitter, y: b.y + (meet.y - b.y) * t - Math.sin(Math.PI * t) * 0.04, z: 0 };
+      }
+    }
+    return pts;
+  }
   return pts;
 }
 

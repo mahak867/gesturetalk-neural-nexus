@@ -8,6 +8,8 @@ import type { SegmenterPhase } from '../lib/recognizer';
 import { coach, coachLine, HAND_BONES, isGood, type CoachState } from '../lib/cameraCoach';
 import { shapePose, SHAPE_NAMES, type ShapeId } from '../lib/handShapes';
 import { CameraHelp } from './CameraHelp';
+import { useTranslator } from '../hooks/useTranslator';
+import { builtinOutput } from '../lib/builtinSigns';
 
 const HELP_SEEN = 'gt.cameraHelpSeen';
 
@@ -27,6 +29,8 @@ export function CameraCoach({ video, live, guide, height = 'h-[200px]', autoHelp
 }) {
   const { cameraStats } = useGlove();
   const { active } = useProfiles();
+  const { builtins, builtinLive } = useTranslator();
+  const [bi, setBi] = useState<{ id: string; p: number } | null>(null);
   const [phase, setPhase] = useState<SegmenterPhase>('rest');
   const [guess, setGuess] = useState<{ id: string; c: number } | null>(null);
   const view = useRef<HTMLVideoElement>(null);
@@ -113,18 +117,23 @@ export function CameraCoach({ video, live, guide, height = 'h-[200px]', autoHelp
         setHold(ph === 'active' ? Math.round((l?.holdProgress ?? 0) * 10) / 10 : 0);
         const g = l?.guess ? { id: l.guess.signId, c: Math.round(l.guess.closeness * 20) / 20 } : null;
         setGuess((p) => (p?.id === g?.id && p?.c === g?.c ? p : g));
+        const b = builtinLive.current;
+        const nb = b?.sign && !b.done ? { id: b.sign.id, p: Math.round(b.progress * 10) / 10 } : null;
+        setBi((p) => (p?.id === nb?.id && p?.p === nb?.p ? p : nb));
       }
     };
     raf = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(raf);
-  }, [cameraStats, live]);
+  }, [cameraStats, live, builtinLive]);
 
   const good = isGood(state);
   const taught = active?.signs.filter((x) => x.samples.length > 0).length ?? 0;
-  const noSigns = showGuess && taught === 0;
+  const hasBuiltins = builtins.length > 0;
+  const noSigns = showGuess && taught === 0 && !hasBuiltins;
   const busy = phase === 'active' && !noSigns;
-  const text = coachLine(state, phase, { needsSigns: showGuess, taught });
-  const guessSign = showGuess && guess && busy ? active?.signs.find((s) => s.id === guess.id) : undefined;
+  const text = coachLine(state, phase, { needsSigns: showGuess && !hasBuiltins, taught });
+  const biSign = showGuess && bi ? builtins.find((b) => b.id === bi.id) : undefined;
+  const guessSign = !biSign && showGuess && guess && busy ? active?.signs.find((s) => s.id === guess.id) : undefined;
 
   return (
     <div className={`relative ${height} overflow-hidden rounded-[14px] bg-black`} data-coach={state} data-phase={phase}>
@@ -133,6 +142,11 @@ export function CameraCoach({ video, live, guide, height = 'h-[200px]', autoHelp
         <canvas ref={canvas} className="absolute inset-0 h-full w-full" />
       </div>
       {guide && <Guide shape={guide} />}
+      {biSign && bi && (
+        <p data-guess className="absolute left-2 top-2 rounded-lg bg-black/65 px-2.5 py-1.5 text-[12.5px] font-semibold text-[#f3ede2]">
+          Looks like “{builtinOutput(biSign, active?.lang ?? 'en')}” · hold {Math.round(bi.p * 100)}%
+        </p>
+      )}
       {guessSign && guess && (
         <p data-guess className="absolute left-2 top-2 rounded-lg bg-black/65 px-2.5 py-1.5 text-[12.5px] font-semibold text-[#f3ede2]">
           Looks like “{guessSign.output}” · {Math.round(guess.c * 100)}%

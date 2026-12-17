@@ -13,6 +13,9 @@ import { RecordSign } from './RecordSign';
 import { Sheet } from './Sheet';
 import { Icon } from './Icon';
 import { otherLangs } from '../lib/phrasebook';
+import { activeBuiltins, BUILTINS, builtinOutput } from '../lib/builtinSigns';
+import { shapePose, type ShapeId } from '../lib/handShapes';
+import { HAND_BONES } from '../lib/cameraCoach';
 
 const ACTION_LABEL: Record<SignAction, string> = {
   say: 'Word / phrase',
@@ -108,7 +111,7 @@ export function SignsView({ goLook }: { goLook: () => void }) {
         <div className="card grid justify-items-start gap-4 p-8">
           <Icon name="w-signs" className="text-[40px] text-[var(--ink-2)]" />
           <p className="max-w-xl text-[17px] leading-relaxed text-[var(--ink-2)]">
-            Every person moves differently, so GestureTalk learns <b className="text-[var(--ink)]">{first}’s own</b> signs. Start with <b className="text-[var(--ink)]">Yes</b>, <b className="text-[var(--ink)]">No</b> and <b className="text-[var(--ink)]">Help</b>: each takes about 20 seconds to teach.
+            With the hand camera, the {BUILTINS.length} built-in signs below work straight away. Every person moves differently, so GestureTalk can also learn <b className="text-[var(--ink)]">{first}’s own</b> signs: each takes about 20 seconds to teach.
           </p>
           <button type="button" className="btn btn--ink" onClick={teach}>Teach the first sign</button>
         </div>
@@ -176,6 +179,8 @@ export function SignsView({ goLook }: { goLook: () => void }) {
         </div>
       )}
 
+      <Builtins lang={active.lang} taught={signs} onAdd={teach} />
+
       <p className="text-[13px] leading-relaxed text-[var(--ink-3)]">
         Match score: 100 is made exactly as taught; below 50 a sign is refused. Self-test checks each recorded attempt against the others.
         Only daily counts are kept, never the movements. As abilities change, re-record: older samples are replaced.
@@ -189,6 +194,52 @@ export function SignsView({ goLook }: { goLook: () => void }) {
 }
 
 type Day = { day: string; score: number | null; misses: number; n: number };
+
+/** The built-in hand-camera signs: what each looks like and says, and which are replaced. */
+function Builtins({ lang, taught, onAdd }: { lang: string; taught: Sign[]; onAdd: () => void }) {
+  const inForce = new Set(activeBuiltins(taught, lang).map((b) => b.id));
+  return (
+    <section aria-label="Built-in signs" className="card grid gap-4 p-5">
+      <div className="flex flex-wrap items-center gap-3">
+        <h2 className="text-[19px] font-semibold">Built-in signs</h2>
+        <span className="tag">{inForce.size} ready · hand camera · no teaching</span>
+        <span className="flex-1" />
+        <button type="button" className="btn btn--ghost signs-btn" onClick={onAdd}>＋ Add a sign</button>
+      </div>
+      <p className="max-w-3xl text-[14.5px] leading-relaxed text-[var(--ink-2)]">
+        Hold the shape still in front of the camera for under a second (Help: a second and a half). Relax your hand before the next one.
+        A sign you teach with the same words replaces the built-in one, so it follows this person’s own way of moving.
+      </p>
+      <ul className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
+        {BUILTINS.map((b) => {
+          const on = inForce.has(b.id);
+          return (
+            <li key={b.id} data-builtin={b.id} className={`grid justify-items-center gap-1.5 rounded-2xl border border-[var(--line)] p-3 text-center ${on ? '' : 'opacity-55'}`}>
+              <HandSketch shape={b.pose} />
+              <b className="text-[15px] leading-snug">{builtinOutput(b, lang)}</b>
+              <span className="text-[12.5px] leading-snug text-[var(--ink-3)]">{b.how}</span>
+              {!on && <span className="tag">Replaced by your own</span>}
+              {b.urgent && on && <span className="tag tag--alarm">Urgent</span>}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+function HandSketch({ shape, size = 72 }: { shape: ShapeId; size?: number }) {
+  const pts = shapePose(shape);
+  return (
+    <svg width={size} height={size} viewBox="0 0 1 1" aria-hidden className="rounded-xl bg-[var(--surface-2,rgba(0,0,0,0.04))]">
+      <g stroke="currentColor" strokeWidth={0.035} strokeLinecap="round" fill="none" opacity={0.85}>
+        {HAND_BONES.map(([a, b]) => (
+          <line key={`${a}-${b}`} x1={pts[a].x} y1={pts[a].y} x2={pts[b].x} y2={pts[b].y} />
+        ))}
+      </g>
+    </svg>
+  );
+}
 
 function Spark({ days, status }: { days: Day[]; status: string }) {
   const pts = days.map((d, i) => (d.score == null ? null : [i * (200 / 13), 32 - ((d.score - 40) / 60) * 30] as const));

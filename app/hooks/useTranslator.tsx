@@ -11,6 +11,7 @@ import { decide, shouldLearn } from '../lib/translate';
 import { advanceScan } from './useScanner';
 import { forgetSign, isSignLog, logAttempt, pruneLog, type SignLog } from '../lib/drift';
 import { load, save } from '../lib/storage';
+import { activeBuiltins, BuiltinDetector, builtinAsSign, type BuiltinLive, type BuiltinSign } from '../lib/builtinSigns';
 
 export interface Recognition {
   at: number;
@@ -47,6 +48,10 @@ interface TranslatorState {
   /** Practice: signs are recognised and scored, but never added, spoken or learned from. */
   practice: boolean;
   setPractice: (p: boolean) => void;
+  /** Built-in signs in use now (hand camera only); empty otherwise. */
+  builtins: BuiltinSign[];
+  /** The built-in shape the camera sees now and how long it has been held. */
+  builtinLive: React.RefObject<BuiltinLive>;
 }
 
 const Ctx = createContext<TranslatorState | null>(null);
@@ -59,7 +64,7 @@ export function TranslatorProvider({ children }: { children: ReactNode }) {
   const { settings, say, setMessage, alarm, dismissAlarm } = useApp();
   const { active, addSample, profiles, ready: profilesReady } = useProfiles();
   const [sampleOverride, setSampleLog] = useState<SignLog | null>(null);
-  const { buzz, status, subscribe } = useGlove();
+  const { buzz, status, subscribe, source, cameraMode, cameraStats } = useGlove();
   const [tokens, setTokens] = useState<Token[]>([]);
   const [last, setLast] = useState<Recognition | null>(null);
   const [paused, setPaused] = useState(false);
@@ -120,6 +125,80 @@ export function TranslatorProvider({ children }: { children: ReactNode }) {
     setTokens([]);
   }, []);
 
+  // Adds a recognised sign to the sentence and carries out what it does.
+  const apply = useCallback(
+    (sign: Sign) => {
+      if (autoTimer.current) clearTimeout(autoTimer.current);
+      const d = decide(sign, tokensRef.current);
+      tokensRef.current = d.tokens;
+      setTokens(d.tokens);
+      for (const e of d.effects) {
+        if (e.kind === 'say') say(e.text, { urgent: e.urgent });
+        else if (e.kind === 'scan') advanceScan(e.direction);
+        else if (e.kind === 'select') {
+          const el = document.activeElement as HTMLElement | null;
+          if (el?.hasAttribute('data-scan')) el.click();
+          else advanceScan(1);
+        }
+      }
+      if (d.armAutoSpeak && settings.autoSpeakMs > 0) autoTimer.current = setTimeout(speakSentence, settings.autoSpeakMs);
+    },
+    [say, settings.autoSpeakMs, speakSentence],
+  );
+
+  // Built-in signs: still hand shapes the hand camera reads with no teaching.
+  const handCam = source === 'camera' && cameraMode === 'hand' && status === 'connected';
+  const builtins = useMemo(() => (handCam && active ? activeBuiltins(active.signs, active.lang) : []), [handCam, active]);
+  const builtinsRef = useRef<BuiltinSign[]>([]);
+  useEffect(() => { builtinsRef.current = builtins; }, [builtins]);
+  const detector = useRef<BuiltinDetector | null>(null);
+  const builtinLive = useRef<BuiltinLive>({ sign: null, progress: 0, done: false });
+  const lastBuiltinAt = useRef(-Infinity);
+
+  const onBuiltin = useCallback(
+    (b: BuiltinSign) => {
+      if (paused || capture.current || !active) return;
+      lastBuiltinAt.current = performance.now();
+      const sign = builtinAsSign(b, active.lang);
+      setLast({ at: Date.now(), sign, confidence: 1, runnerUp: null, alternatives: [], closeness: 1 });
+      if (practice) {
+        buzz(80);
+        return;
+      }
+      buzz(sign.urgent ? 300 : 80);
+      cancelLearn();
+      apply(sign);
+    },
+    [paused, practice, active, buzz, apply],
+  );
+  const onBuiltinRef = useRef(onBuiltin);
+  useEffect(() => { onBuiltinRef.current = onBuiltin; }, [onBuiltin]);
+
+  useEffect(() => {
+    if (!handCam) return;
+    const det = (detector.current = new BuiltinDetector(() => builtinsRef.current));
+    let raf = 0;
+    let prev: unknown = undefined;
+    const loop = () => {
+      const st = cameraStats();
+      const lm = st?.landmarks ?? null;
+      const now = performance.now();
+      if (lm !== prev || !lm) {
+        prev = lm;
+        const b = det.push(lm, now, st?.aspect ?? 4 / 3);
+        builtinLive.current = det.live;
+        if (b) onBuiltinRef.current(b);
+      }
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => {
+      cancelAnimationFrame(raf);
+      det.reset();
+      builtinLive.current = { sign: null, progress: 0, done: false };
+    };
+  }, [handCam, cameraStats]);
+
   const onSegment = useCallback(
     (seg: Seq) => {
       if (capture.current) {
@@ -127,6 +206,10 @@ export function TranslatorProvider({ children }: { children: ReactNode }) {
         return;
       }
       if (paused || !active) return;
+      // A built-in sign was just given (or is being held): this movement was that sign.
+      if (builtinsRef.current.length && (builtinLive.current.sign || performance.now() - lastBuiltinAt.current < 2000)) return;
+      // Nothing taught yet: only the built-in signs can be read.
+      if (builtinsRef.current.length && !active.signs.some((x) => x.samples.length > 0)) return;
       const templates = active.signs.map((s) => ({ id: s.id, samples: s.samples }));
       const m = classify(seg, templates, settings.strictness);
       const sign = active.signs.find((s) => s.id === m.id) ?? null;
@@ -165,22 +248,9 @@ export function TranslatorProvider({ children }: { children: ReactNode }) {
         };
       }
 
-      if (autoTimer.current) clearTimeout(autoTimer.current);
-      const d = decide(sign, tokensRef.current);
-      tokensRef.current = d.tokens;
-      setTokens(d.tokens);
-      for (const e of d.effects) {
-        if (e.kind === 'say') say(e.text, { urgent: e.urgent });
-        else if (e.kind === 'scan') advanceScan(e.direction);
-        else if (e.kind === 'select') {
-          const el = document.activeElement as HTMLElement | null;
-          if (el?.hasAttribute('data-scan')) el.click();
-          else advanceScan(1);
-        }
-      }
-      if (d.armAutoSpeak && settings.autoSpeakMs > 0) autoTimer.current = setTimeout(speakSentence, settings.autoSpeakMs);
+      apply(sign);
     },
-    [paused, practice, active, settings.strictness, settings.learnFromUse, settings.autoSpeakMs, buzz, addSample, say, speakSentence],
+    [paused, practice, active, settings.strictness, settings.learnFromUse, buzz, addSample, apply],
   );
 
   const live = useSegments(active, onSegment, status === 'connected');
@@ -216,8 +286,8 @@ export function TranslatorProvider({ children }: { children: ReactNode }) {
   }, [activeId]);
 
   const value = useMemo<TranslatorState>(
-    () => ({ tokens, sentence: sentenceText(tokens), last, live, setPaused, undo, clear, speakSentence, setCapture, signLog: sampleOverride ?? ((active && logs[active.id]) || {}), resetSignLog, setSampleLog, sampleLog: !!sampleOverride, practice, setPractice }),
-    [tokens, last, live, undo, clear, speakSentence, setCapture, active, logs, resetSignLog, sampleOverride, practice],
+    () => ({ tokens, sentence: sentenceText(tokens), last, live, setPaused, undo, clear, speakSentence, setCapture, signLog: sampleOverride ?? ((active && logs[active.id]) || {}), resetSignLog, setSampleLog, sampleLog: !!sampleOverride, practice, setPractice, builtins, builtinLive }),
+    [tokens, last, live, undo, clear, speakSentence, setCapture, active, logs, resetSignLog, sampleOverride, practice, builtins],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

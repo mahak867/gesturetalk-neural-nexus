@@ -127,6 +127,7 @@ export async function startCamera(
             const lm = smoother.push(raw, now);
             stats.motion = stats.motion * 0.7 + handMotion(stats.landmarks, lm) * 0.3;
             stats.landmarks = lm;
+            stats.aspect = video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : 4 / 3;
             out = handToFrame(lm, prevDir, dt, seq++);
           } else {
             smoother.reset();

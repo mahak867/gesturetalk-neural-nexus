@@ -25,6 +25,7 @@ import { DemoPad } from './DemoPad';
 import { Glove3D } from './Glove3D';
 import { Icon } from './Icon';
 import { Ring } from './Ring';
+import { builtinOutput } from '../lib/builtinSigns';
 
 /** Time to read the prompt before "Go". */
 const READY_MS = 2000;
@@ -58,15 +59,20 @@ export function useTaughtSigns(): TestSign[] {
  *
  * `extraSigns` adds signs that are not taught, e.g. built-in signs (ids "builtin:…").
  */
-export function AccuracyTest({ onClose, extraSigns = [] }: { onClose: () => void; extraSigns?: TestSign[] }) {
+const NO_EXTRA: TestSign[] = [];
+
+export function AccuracyTest({ onClose, extraSigns = NO_EXTRA }: { onClose: () => void; extraSigns?: TestSign[] }) {
   const taught = useTaughtSigns();
-  const allSigns = useMemo(() => {
-    const seen = new Set<string>();
-    return [...taught, ...extraSigns].filter((s) => (seen.has(s.id) ? false : (seen.add(s.id), true)));
-  }, [taught, extraSigns]);
   const { settings } = useApp();
   const { active } = useProfiles();
-  const { last, live, practice, setPractice } = useTranslator();
+  const { last, live, practice, setPractice, builtins } = useTranslator();
+  const lang = active?.lang ?? 'en';
+  const allSigns = useMemo(() => {
+    const seen = new Set<string>();
+    // Built-in signs in use (hand camera) are tested too.
+    const built = builtins.map((b) => ({ id: 'builtin:' + b.id, label: builtinOutput(b, lang) }));
+    return [...taught, ...built, ...extraSigns].filter((s) => (seen.has(s.id) ? false : (seen.add(s.id), true)));
+  }, [taught, builtins, lang, extraSigns]);
   const { status, source, cameraMode, cameraVideo } = useGlove();
   const connected = status === 'connected';
   const handCam = connected && source === 'camera' && cameraMode === 'hand' && !!cameraVideo;

@@ -73,6 +73,9 @@ function ListenBody({ onMore }: { onMore?: (board: More) => void }) {
   const aiAvailable = useAiAvailable();
   const ai = useSmartReplies(question, settings.aiSuggestions && aiAvailable === true, lang);
   const langName = LANGS.find((l) => l.id === lang)?.name ?? 'English';
+  // The pill names the language the question came in (by its script), not only the app's.
+  const qLang: typeof lang = /[\u0B80-\u0BFF]/.test(question) ? 'ta' : /[\u0900-\u097F]/.test(question) ? 'hi' : question ? 'en' : lang;
+  const qLangName = LANGS.find((l) => l.id === qLang)?.name ?? langName;
   const note = listenNote(onDevice, langName);
   const nurse = settings.ward.nurse.trim();
   const initials = (nurse || 'Carer').split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
@@ -119,23 +122,23 @@ function ListenBody({ onMore }: { onMore?: (board: More) => void }) {
         <div className="flex items-center gap-3.5">
           <span className="carer-av" aria-hidden>{initials}</span>
           <div className="min-w-0 flex-1">
-            <b className="block text-[17px] font-semibold">{nurse ? `Nurse ${nurse} asks` : 'The carer asks'}</b>
+            <b className="block text-[17px] font-semibold">{nurse ? `Nurse ${nurse.split(/\s+/)[0]} asks` : 'The carer asks'}</b>
             <span className="block truncate text-[13.5px] text-[var(--ink-2)]">
               {question && heardAt ? `Asked ${new Date(heardAt).toLocaleTimeString('en-GB')} · ` : ''}
               {note.local || !supported ? 'on this device, nothing uploaded' : 'say it or type it'}
             </span>
           </div>
-          <span className="carer-lang"><span lang={lang} className={`carer-lang-g ${lang === 'ta' ? 'f-ta' : lang === 'hi' ? 'f-hi' : ''}`}>{lang === 'ta' ? 'த' : lang === 'hi' ? 'हि' : 'En'}</span>{langName}</span>
+          <span className="carer-lang"><span lang={qLang} className={`carer-lang-g ${qLang === 'ta' ? 'f-ta' : qLang === 'hi' ? 'f-hi' : ''}`}>{qLang === 'ta' ? 'த' : qLang === 'hi' ? 'हि' : 'En'}</span>{qLangName}</span>
         </div>
 
         {question ? (
           <div className="fade-in">
-            <p className="carer-big" lang={lang}><q>{question}</q></p>
-            {otherLangs(question, lang).slice(0, 1).map((o) => (
+            <p className="carer-big" lang={qLang}><q>{question}</q></p>
+            {otherLangs(question, qLang).sort((a, b) => +(b.lang === 'en') - +(a.lang === 'en')).slice(0, 1).map((o) => (
               <p key={o.lang} className="mt-3 flex items-baseline gap-3 text-[24px] text-[var(--ink-2)]"><span className="eyebrow">{o.lang}</span>{o.text}</p>
             ))}
             {kind && (
-              <div className="mt-4 flex flex-wrap gap-2">
+              <div className="carer-tags mt-4 flex flex-wrap gap-2">
                 {kind.yesNo && <span className="tag">Yes / no question</span>}
                 <span className="tag">About: {ABOUT[kind.intent]}</span>
               </div>
@@ -198,8 +201,10 @@ function ListenBody({ onMore }: { onMore?: (board: More) => void }) {
 
         {question && (
           <div>
-            <span className="eyebrow">Why these three</span>
-            <p className="mt-2 text-[15.5px] leading-snug text-[var(--ink-2)]">{why}</p>
+            <div className="carer-why">
+              <span className="eyebrow">Why these three</span>
+              <p className="mt-2 text-[15.5px] leading-snug text-[var(--ink-2)]">{why}</p>
+            </div>
             <div className="mt-3 flex flex-wrap gap-2">
               <button type="button" className="chip" onClick={() => speak(question, { lang, rate: settings.rate, voiceURI: settings.voiceURI })}>
                 <Icon name="w-speak" /> Read question aloud

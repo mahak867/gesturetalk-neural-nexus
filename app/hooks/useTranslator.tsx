@@ -18,6 +18,8 @@ export interface Recognition {
   confidence: number;
   /** The next-closest known sign, so the screen can show why it decided (or refused). */
   runnerUp: Sign | null;
+  /** The next two candidates and how close each came (0..1), for "also possible". */
+  alternatives: { sign: Sign; closeness: number }[];
 }
 
 interface TranslatorState {
@@ -123,7 +125,11 @@ export function TranslatorProvider({ children }: { children: ReactNode }) {
       const m = classify(seg, templates, settings.strictness);
       const sign = active.signs.find((s) => s.id === m.id) ?? null;
       const runnerUp = active.signs.find((s) => s.id === (sign ? m.runnerUp : m.closest)) ?? null;
-      setLast({ at: Date.now(), sign, confidence: m.confidence, runnerUp });
+      const alternatives = m.alternatives.flatMap((a) => {
+        const s = active.signs.find((x) => x.id === a.id);
+        return s ? [{ sign: s, closeness: a.closeness }] : [];
+      });
+      setLast({ at: Date.now(), sign, confidence: m.confidence, runnerUp, alternatives });
       if (m.closest) {
         const pid = active.id, closest = m.closest, ratio = m.distance / m.limit, ok = !!sign;
         setLogs((l) => ({ ...l, [pid]: logAttempt(l[pid] ?? {}, closest, ratio, ok, Date.now()) }));

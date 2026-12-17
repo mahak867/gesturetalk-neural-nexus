@@ -34,7 +34,7 @@ type Demoted = 'slow' | 'failed' | null;
  * and without "reduce motion"; it drops back to 2D if frames come too slowly or WebGL fails.
  * A 2D/3D switch lets the person choose, and the choice is remembered on this device.
  */
-export function Glove3D({ live, inactive = [] }: { live: React.RefObject<LiveRef>; inactive?: boolean[] }) {
+export function Glove3D({ live, inactive = [], height }: { live: React.RefObject<LiveRef>; inactive?: boolean[]; height?: string }) {
   const env = useSyncExternalStore(noSubscribe, readEnv, () => null);
   const { source, cameraMode } = useGlove();
   const [choice, setChoice] = useState<HandViewChoice | null>(null);
@@ -72,7 +72,7 @@ export function Glove3D({ live, inactive = [] }: { live: React.RefObject<LiveRef
     <div className="grid gap-2">
       <div className="flex items-center justify-end gap-2">
         {note && <p className="mr-auto text-[0.78em] text-[var(--muted)]">{note}</p>}
-        <div role="group" aria-label="Hand view" className="flex shrink-0 rounded-full bg-[var(--surface-2)] p-0.5 ring-1 ring-[var(--line)]">
+        <div role="group" aria-label="Hand view" className="flex shrink-0 rounded-full border border-[var(--line-2)] bg-[var(--card)] p-0.5">
           {(['2d', '3d'] as const).map((v) => (
             <button
               key={v}
@@ -81,7 +81,7 @@ export function Glove3D({ live, inactive = [] }: { live: React.RefObject<LiveRef
               aria-label={v === '2d' ? '2D sensor bars' : '3D glove'}
               disabled={v === '3d' && !can3d}
               onClick={() => pick(v)}
-              className={`min-w-11 rounded-full px-3 py-1 text-[0.78em] font-bold disabled:opacity-40 ${view === v ? 'bg-[var(--accent)] text-[var(--accent-ink)]' : 'text-[var(--muted)]'}`}
+              className={`min-h-8 min-w-11 rounded-full px-3 py-1 font-mono text-[0.72em] font-semibold disabled:text-[var(--ink-4)] ${view === v ? 'bg-[var(--ink)] text-[var(--paper)]' : 'text-[var(--ink-2)]'}`}
             >
               {v.toUpperCase()}
             </button>
@@ -93,6 +93,7 @@ export function Glove3D({ live, inactive = [] }: { live: React.RefObject<LiveRef
           live={live}
           source={source === 'camera' ? 'camera' : 'glove'}
           reducedMotion={env?.reduced ?? false}
+          height={height}
           // A slow device drops to 2D by itself, unless the person picked 3D here themselves.
           onDemote={(why) => { if (why === 'failed' || choice !== '3d') setDemoted(why); }}
         />

@@ -124,7 +124,8 @@ export function regionLabel(id: RegionId, lang: Lang): string {
  * (level >= 6 is urgent).
  */
 export function bodyPainSentence(lang: Lang, level: number, id: RegionId): { text: string; urgent: boolean } {
-  const lvl = PAIN_LEVELS.find((l) => l.level === level) ?? PAIN_LEVELS[0];
+  // The board offers 0, 2, … 10; any other number reads as the nearest step at or below it.
+  const lvl = [...PAIN_LEVELS].reverse().find((l) => l.level <= level) ?? PAIN_LEVELS[0];
   const where = REGION_BY_ID[id].phrase[lang];
   let text: string;
   if (lang === 'ta') text = level === 0 ? `${where} வலி இல்லை (0/10)` : `${where} ${lvl.text.ta} இருக்கிறது (${level}/10)`;

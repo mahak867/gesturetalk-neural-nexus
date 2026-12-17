@@ -63,7 +63,8 @@ function restDistance(x: number[], rest: number[]): number {
   return Math.sqrt(s);
 }
 
-type State = 'rest' | 'active' | 'holding';
+export type SegmenterPhase = 'rest' | 'active' | 'holding';
+type State = SegmenterPhase;
 
 /**
  * Streams feature frames and emits one segment per sign. A sign ends when the
@@ -95,6 +96,16 @@ export class Segmenter {
 
   get busy(): boolean {
     return this.state !== 'rest';
+  }
+
+  /** rest: waiting for a sign; active: reading one; holding: sign taken, waiting for the hand to relax. */
+  get phase(): SegmenterPhase {
+    return this.state;
+  }
+
+  /** The frames of the sign being read so far (empty unless active). */
+  get current(): Seq {
+    return this.state === 'active' ? this.buf : [];
   }
 
   /** 0..1 how close a held shape is to being accepted (for UI feedback). */

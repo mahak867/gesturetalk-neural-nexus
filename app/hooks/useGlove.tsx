@@ -6,6 +6,7 @@ import { DemoGlove, type Shape } from '../lib/simulator';
 import { GLOVE_BATTERY, GLOVE_COMMAND, GLOVE_FRAME, GLOVE_SERVICE, parseBattery } from '../lib/glove';
 import type { CameraMode } from '../lib/camera';
 import type { CameraRun, FaceObservation } from '../lib/cameraSource';
+import type { HandStats } from '../lib/cameraCoach';
 import { keepInPage, releaseVideo } from '../lib/videoHolder';
 
 export type GloveSource = 'none' | 'ble' | 'demo' | 'camera';
@@ -29,6 +30,8 @@ interface GloveState {
   cameraVideo: HTMLVideoElement | null;
   /** Whether the camera currently sees a hand or face. */
   tracking: boolean;
+  /** Latest hand points, brightness and movement (camera only; read inside rAF, not via state). */
+  cameraStats: () => HandStats | null;
   cameraSupported: boolean;
   disconnect: () => void;
   /** Subscribe to raw frames (50 Hz). Returns an unsubscribe function. */
@@ -216,6 +219,8 @@ export function GloveProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  const cameraStats = useCallback(() => cameraRef.current?.stats() ?? null, []);
+
   const buzz = useCallback((ms = 60) => {
     if (command.current) command.current.writeValue(new TextEncoder().encode(`BUZZ ${Math.round(ms)}`)).catch(() => {});
     else if (source === 'demo' || source === 'camera') navigator.vibrate?.(ms);
@@ -234,8 +239,8 @@ export function GloveProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo<GloveState>(
-    () => ({ source, status, battery, error, bleSupported, connectBle, startDemo, startCamera, cameraMode, cameraVideo, tracking, cameraSupported, disconnect, subscribe, subscribeFace, latest, buzz, demo }),
-    [source, status, battery, error, bleSupported, connectBle, startDemo, startCamera, cameraMode, cameraVideo, tracking, cameraSupported, disconnect, subscribe, subscribeFace, buzz, demo],
+    () => ({ source, status, battery, error, bleSupported, connectBle, startDemo, startCamera, cameraMode, cameraVideo, tracking, cameraStats, cameraSupported, disconnect, subscribe, subscribeFace, latest, buzz, demo }),
+    [source, status, battery, error, bleSupported, connectBle, startDemo, startCamera, cameraMode, cameraVideo, tracking, cameraStats, cameraSupported, disconnect, subscribe, subscribeFace, buzz, demo],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

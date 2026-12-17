@@ -6,10 +6,13 @@ import { useGlove } from '../hooks/useGlove';
 import { useProfiles } from '../hooks/useProfiles';
 import { useTranslator, type Recognition } from '../hooks/useTranslator';
 import type { LiveRef } from '../hooks/useSegments';
+import type { SegmenterPhase } from '../lib/recognizer';
 import { activeFingers } from '../lib/sensors';
+import { INPUT_NAMES, inputKind, inputMismatch } from '../lib/profiles';
 import { otherLangs } from '../lib/phrasebook';
 import { LANGS, QUICK, pick, type Lang } from '../lib/vocab';
 import type { BoardSub } from './BoardView';
+import { CameraCoach } from './CameraCoach';
 import { DemoPad } from './DemoPad';
 import { Glove3D } from './Glove3D';
 import { GloveBar } from './GloveBar';
@@ -31,8 +34,10 @@ type Props = {
 
 /** Talk: sign with the hand, glove or face; see what was understood, then speak or show it. */
 export function TranslateView({ onShow, goSigns, goHistory, openBoard, onTour }: Props) {
-  const { status, startDemo } = useGlove();
+  const { status, startDemo, source, cameraMode } = useGlove();
   const { active } = useProfiles();
+  const now = inputKind(source, cameraMode);
+  const mismatch = status === 'connected' && inputMismatch(active, now);
   const { tokens, last, live, undo } = useTranslator();
   const connected = status === 'connected';
   const taught = !!active?.calibrated && (active?.signs.some((s) => s.samples.length > 0) ?? false);
@@ -59,6 +64,13 @@ export function TranslateView({ onShow, goSigns, goHistory, openBoard, onTour }:
             text="Turn on the camera or the glove. No hardware? The demo glove behaves like the real one."
             action={{ label: 'Use demo glove', run: startDemo }}
             secondary={onTour && { label: 'Guided tour', run: onTour }}
+          />
+        ) : mismatch && active?.input && now ? (
+          <Setup
+            icon="w-signs"
+            title={`${active.name.split(/\s+/)[0]}’s signs were taught with ${INPUT_NAMES[active.input]}`}
+            text={`Signs don’t carry over to ${INPUT_NAMES[now]}. Calibrate with it on, then teach Yes, No and Help again. It takes about a minute.`}
+            action={{ label: 'Go to Signs', run: goSigns }}
           />
         ) : !taught ? (
           <Setup
@@ -106,7 +118,9 @@ function Inputs({ goHistory }: { goHistory: () => void }) {
       </div>
 
       <div className="talk-feed">
-        {on && source === 'camera' && cameraVideo ? (
+        {on && source === 'camera' && cameraVideo && cameraMode === 'hand' ? (
+          <CameraCoach video={cameraVideo} live={live} showGuess />
+        ) : on && source === 'camera' && cameraVideo ? (
           <CameraFeed video={cameraVideo} />
         ) : on ? (
           <Glove3D live={live} height="h-[200px]" inactive={active ? activeFingers(active.calibration).map((a) => !a) : []} />
@@ -115,7 +129,7 @@ function Inputs({ goHistory }: { goHistory: () => void }) {
             Nothing connected yet. Pick an input below.
           </div>
         )}
-        {on && source === 'camera' && (
+        {faceCam && (
           <div className="talk-feed-ov" aria-hidden>
             <span><i className="live" />LIVE</span>
             <span>{cameraMode === 'face' ? 'FACE' : 'HAND'}</span>
@@ -129,7 +143,7 @@ function Inputs({ goHistory }: { goHistory: () => void }) {
         <SourceRow
           icon="w-video"
           title="Hand signs"
-          sub={handCam ? `Camera · ${nSigns} signs taught` : cameraSupported ? 'Camera reads finger bends' : 'No camera in this browser'}
+          sub={handCam ? `Camera · ${nSigns} ${nSigns === 1 ? 'sign' : 'signs'} taught` : cameraSupported ? 'Camera reads finger bends' : 'No camera in this browser'}
           on={handCam}
           disabled={!cameraSupported}
           onChange={(v) => toggle(v, () => startCamera('hand'))}
@@ -226,7 +240,7 @@ function CameraFeed({ video }: { video: HTMLVideoElement }) {
 
 /** Reads the live segmenter state a few times a second (it lives in a ref, not React state). */
 function useLive(live: React.RefObject<LiveRef>) {
-  const [s, set] = useState({ busy: false, hold: 0 });
+  const [s, set] = useState<{ busy: boolean; hold: number; phase: SegmenterPhase; guess: string | null; pct: number }>({ busy: false, hold: 0, phase: 'rest', guess: null, pct: 0 });
   useEffect(() => {
     let raf = 0;
     let lastAt = 0;
@@ -236,8 +250,11 @@ function useLive(live: React.RefObject<LiveRef>) {
       lastAt = now;
       const l = live.current;
       const busy = !!l?.busy;
-      const hold = busy ? Math.round((l?.holdProgress ?? 0) * SEGMENTS) / SEGMENTS : 0;
-      set((p) => (p.busy === busy && p.hold === hold ? p : { busy, hold }));
+      const phase = l?.phase ?? 'rest';
+      const hold = phase === 'active' ? Math.round((l?.holdProgress ?? 0) * SEGMENTS) / SEGMENTS : 0;
+      const guess = phase === 'active' ? l?.guess?.signId ?? null : null;
+      const pct = guess ? Math.round((l?.guess?.closeness ?? 0) * 20) * 5 : 0;
+      set((p) => (p.busy === busy && p.hold === hold && p.phase === phase && p.guess === guess && p.pct === pct ? p : { busy, hold, phase, guess, pct }));
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
@@ -247,7 +264,11 @@ function useLive(live: React.RefObject<LiveRef>) {
 
 function RecognitionStage({ last, live, onUndo, canUndo }: { last: Recognition | null; live: React.RefObject<LiveRef>; onUndo: () => void; canUndo: boolean }) {
   const { settings } = useApp();
-  const { busy, hold } = useLive(live);
+  const { practice, setPractice } = useTranslator();
+  const { active } = useProfiles();
+  const { hold, phase, guess, pct: livePct } = useLive(live);
+  const liveSign = guess ? active?.signs.find((s) => s.id === guess) : undefined;
+  const taught = active?.signs.filter((s) => s.samples.length > 0).length ?? 0;
   const [count, setCount] = useState(0);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- count each new recognition
@@ -256,7 +277,7 @@ function RecognitionStage({ last, live, onUndo, canUndo }: { last: Recognition |
   const pct = last ? Math.round(last.confidence * 100) : 0;
   const text = last?.sign?.output ?? '';
   const others = text ? otherLangs(text, settings.lang) : [];
-  const state = busy ? 'hold steady' : last ? (last.sign ? 'recognised' : 'not sure') : 'watching';
+  const state = phase === 'active' ? 'reading' : phase === 'holding' ? 'relax to sign again' : last ? (last.sign ? 'recognised' : 'not sure') : 'watching';
 
   return (
     <>
@@ -264,6 +285,9 @@ function RecognitionStage({ last, live, onUndo, canUndo }: { last: Recognition |
         <span className="eyebrow">
           Recognising · <b className="text-[var(--signal-ink)]">{state}</b>
         </span>
+        <button type="button" role="switch" aria-checked={practice} className="chip" onClick={() => setPractice(!practice)}>
+          {practice ? 'Practice on' : 'Practice'}
+        </button>
         <span className="eyebrow max-[899px]:hidden">
           {count ? `Sign ${count} this session` : 'No signs yet'}
           {last && ` · ${new Date(last.at).toLocaleTimeString('en-GB')}`}
@@ -281,19 +305,36 @@ function RecognitionStage({ last, live, onUndo, canUndo }: { last: Recognition |
           </Ring>
         </div>
         <div role="status" className="talk-guess min-w-0">
-          {!last ? (
+          {phase === 'active' ? (
+            <>
+              <span className="eyebrow">Reading your sign · live</span>
+              <h2 className="talk-h text-[var(--ink-2)]">{liveSign ? `Looks like “${liveSign.output}”` : taught ? 'Reading…' : 'No signs taught yet'}</h2>
+              <p className="mt-3 text-[15px] text-[var(--ink-2)]">
+                {liveSign
+                  ? `${livePct}% of the way to a match. Hold the shape still until the bar fills.`
+                  : taught
+                    ? 'Hold the shape still until the bar fills.'
+                    : 'Teach Yes, No and Help on the Signs page first. Then they can be recognised here.'}
+              </p>
+            </>
+          ) : !last ? (
             <>
               <span className="eyebrow">Ready</span>
-              <h2 className="talk-h text-[var(--ink-3)]">Start signing…</h2>
-              <p className="mt-3 text-[15px] text-[var(--ink-2)]">Make a sign and hold it still. It is added to the sentence when you let go.</p>
+              <h2 className="talk-h text-[var(--ink-3)]">{practice ? 'Try a sign…' : 'Start signing…'}</h2>
+              <p className="mt-3 text-[15px] text-[var(--ink-2)]">
+                {practice
+                  ? 'Practice: each try is scored, but nothing is added to the sentence or spoken.'
+                  : 'Make a sign and hold it still. It is added to the sentence when you let go.'}
+              </p>
             </>
           ) : last.sign ? (
             <>
               <div className="mb-2.5 flex flex-wrap items-center gap-2.5">
-                <span className="tag tag--sig"><Icon name="w-check" /> Top guess</span>
+                <span className="tag tag--sig"><Icon name="w-check" /> {practice ? 'Recognised · practice' : 'Top guess'}</span>
                 {last.sign.urgent && <span className="tag tag--alarm">Urgent</span>}
               </div>
               <h2 key={last.at} className="talk-h ink-flash">{text}</h2>
+              {practice && <p className="mt-2 text-[15px] text-[var(--ink-2)]">That would be added to the sentence. Turn Practice off to use it.</p>}
               {others.length > 0 && (
                 <div className="talk-tr">
                   {others.map((o) => (
@@ -310,7 +351,10 @@ function RecognitionStage({ last, live, onUndo, canUndo }: { last: Recognition |
               <span className="eyebrow">Not added</span>
               <h2 className="talk-h">Sign not recognised</h2>
               <p className="mt-3 text-[15px] text-[var(--ink-2)]">
-                {last.runnerUp ? `Closest was “${last.runnerUp.output}”, not close enough to be sure. ` : ''}Try again, a little slower.
+                {last.runnerUp
+                  ? `Closest was “${last.runnerUp.output}”${last.closeness != null ? `, ${Math.round(last.closeness * 100)}% of the way` : ''}, not close enough to be sure. `
+                  : ''}
+                Try again a little slower, and hold the shape still until the bar fills.
               </p>
             </>
           )}
@@ -324,7 +368,9 @@ function RecognitionStage({ last, live, onUndo, canUndo }: { last: Recognition |
             <i key={i} className={i < hold * SEGMENTS ? 'f' : ''} />
           ))}
         </span>
-        <span className="mono text-[12.5px] text-[var(--ink-2)]">{busy ? 'holding · adds on release' : 'hand at rest'}</span>
+        <span className="mono text-[12.5px] text-[var(--ink-2)]">
+          {phase === 'active' ? 'reading · hold still' : phase === 'holding' ? 'got it · relax your hand' : 'hand at rest'}
+        </span>
       </div>
 
       <div className="talk-alts">

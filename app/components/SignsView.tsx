@@ -2,11 +2,12 @@
 
 import { useMemo, useState } from 'react';
 import { useApp } from '../hooks/useApp';
+import { useGlove } from '../hooks/useGlove';
 import { useProfiles } from '../hooks/useProfiles';
 import { useTranslator } from '../hooks/useTranslator';
 import { dailySeries, dayKey, signTrend, type DayStat } from '../lib/drift';
 import { evaluate } from '../lib/recognizer';
-import { STARTER_SIGNS, starterOutput, type Sign, type SignAction } from '../lib/profiles';
+import { INPUT_NAMES, inputKind, inputMismatch, STARTER_SIGNS, starterOutput, type Sign, type SignAction } from '../lib/profiles';
 import { Calibrate } from './Calibrate';
 import { RecordSign } from './RecordSign';
 import { Sheet } from './Sheet';
@@ -42,6 +43,7 @@ const shortDate = (key: string) => new Date(`${key}T12:00:00`).toLocaleDateStrin
 export function SignsView({ goLook }: { goLook: () => void }) {
   const { active, addSign, removeSign, updateSign } = useProfiles();
   const { settings } = useApp();
+  const { source, cameraMode } = useGlove();
   const [recording, setRecording] = useState<{ sign: Sign; replace: boolean } | null>(null);
   const [adding, setAdding] = useState(false);
   const [calibrating, setCalibrating] = useState(false);
@@ -65,7 +67,11 @@ export function SignsView({ goLook }: { goLook: () => void }) {
   const tested = Object.values(report).filter((r) => r.total > 0);
   const overall = tested.length ? Math.round((100 * tested.reduce((a, r) => a + r.correct, 0)) / tested.reduce((a, r) => a + r.total, 0)) : null;
   const first = active.name.split(/\s+/)[0];
-  const teach = () => (active.calibrated ? setAdding(true) : setCalibrating(true));
+  const now = inputKind(source, cameraMode);
+  const mismatch = inputMismatch(active, now);
+  const ready = active.calibrated && !mismatch;
+  const what = source === 'camera' ? 'camera' : 'glove';
+  const teach = () => (ready ? setAdding(true) : setCalibrating(true));
 
   const create = (s: Omit<Sign, 'id' | 'createdAt' | 'samples'>) => {
     const sign = addSign({ ...s, samples: [] });
@@ -84,14 +90,19 @@ export function SignsView({ goLook }: { goLook: () => void }) {
         </div>
         <span className="flex-1" />
         <span className="eyebrow max-[1279px]:hidden">Match score · last 14 days{overall != null ? ` · self-test ${overall}%` : ''}</span>
-        <button type="button" className={`btn ${active.calibrated ? 'btn--ghost' : 'btn--ink'} signs-btn`} onClick={() => setCalibrating(true)}>
-          {active.calibrated ? 'Recalibrate' : '① Calibrate glove'}
+        <button type="button" className={`btn ${ready ? 'btn--ghost' : 'btn--ink'} signs-btn`} onClick={() => setCalibrating(true)}>
+          {ready ? 'Recalibrate' : `① Calibrate ${what}`}
         </button>
-        <button type="button" className={`btn ${active.calibrated ? 'btn--ink' : 'btn--ghost'} signs-btn`} onClick={teach}>
+        <button type="button" className={`btn ${ready ? 'btn--ink' : 'btn--ghost'} signs-btn`} onClick={teach}>
           ＋ Teach a sign
         </button>
       </header>
       {sampleLog && <p className="tag tag--sig self-start">Drift charts show sample data from the guided demo</p>}
+      {mismatch && active.input && now && (
+        <p role="status" className="rounded-xl bg-[var(--signal-wash)] p-3 text-[15px]">
+          These signs were taught with {INPUT_NAMES[active.input]}, and {INPUT_NAMES[now]} is on now. Calibrate the {what}, then re-record each sign with it (Re-record replaces the old examples).
+        </p>
+      )}
 
       {signs.length === 0 ? (
         <div className="card grid justify-items-start gap-4 p-8">

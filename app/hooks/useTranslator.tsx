@@ -20,6 +20,8 @@ export interface Recognition {
   runnerUp: Sign | null;
   /** The next two candidates and how close each came (0..1), for "also possible". */
   alternatives: { sign: Sign; closeness: number }[];
+  /** How close the nearest sign came, 0 (at or past its limit) .. 1 (perfect). */
+  closeness?: number;
 }
 
 interface TranslatorState {
@@ -42,6 +44,9 @@ interface TranslatorState {
   setSampleLog: (log: SignLog | null) => void;
   /** True while a sample log is shown. */
   sampleLog: boolean;
+  /** Practice: signs are recognised and scored, but never added, spoken or learned from. */
+  practice: boolean;
+  setPractice: (p: boolean) => void;
 }
 
 const Ctx = createContext<TranslatorState | null>(null);
@@ -58,6 +63,7 @@ export function TranslatorProvider({ children }: { children: ReactNode }) {
   const [tokens, setTokens] = useState<Token[]>([]);
   const [last, setLast] = useState<Recognition | null>(null);
   const [paused, setPaused] = useState(false);
+  const [practice, setPractice] = useState(false);
   const capture = useRef<((seg: Seq) => void) | null>(null);
   const pendingLearn = useRef<{ signId: string; sample: Seq; timer: ReturnType<typeof setTimeout> } | null>(null);
   const autoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -129,7 +135,11 @@ export function TranslatorProvider({ children }: { children: ReactNode }) {
         const s = active.signs.find((x) => x.id === a.id);
         return s ? [{ sign: s, closeness: a.closeness }] : [];
       });
-      setLast({ at: Date.now(), sign, confidence: m.confidence, runnerUp, alternatives });
+      setLast({ at: Date.now(), sign, confidence: m.confidence, runnerUp, alternatives, closeness: Math.round(Math.max(0, 1 - m.distance / m.limit) * 100) / 100 });
+      if (practice) {
+        buzz(sign ? 80 : 25);
+        return;
+      }
       if (m.closest) {
         const pid = active.id, closest = m.closest, ratio = m.distance / m.limit, ok = !!sign;
         setLogs((l) => ({ ...l, [pid]: logAttempt(l[pid] ?? {}, closest, ratio, ok, Date.now()) }));
@@ -170,7 +180,7 @@ export function TranslatorProvider({ children }: { children: ReactNode }) {
       }
       if (d.armAutoSpeak && settings.autoSpeakMs > 0) autoTimer.current = setTimeout(speakSentence, settings.autoSpeakMs);
     },
-    [paused, active, settings.strictness, settings.learnFromUse, settings.autoSpeakMs, buzz, addSample, say, speakSentence],
+    [paused, practice, active, settings.strictness, settings.learnFromUse, settings.autoSpeakMs, buzz, addSample, say, speakSentence],
   );
 
   const live = useSegments(active, onSegment, status === 'connected');
@@ -206,8 +216,8 @@ export function TranslatorProvider({ children }: { children: ReactNode }) {
   }, [activeId]);
 
   const value = useMemo<TranslatorState>(
-    () => ({ tokens, sentence: sentenceText(tokens), last, live, setPaused, undo, clear, speakSentence, setCapture, signLog: sampleOverride ?? ((active && logs[active.id]) || {}), resetSignLog, setSampleLog, sampleLog: !!sampleOverride }),
-    [tokens, last, live, undo, clear, speakSentence, setCapture, active, logs, resetSignLog, sampleOverride],
+    () => ({ tokens, sentence: sentenceText(tokens), last, live, setPaused, undo, clear, speakSentence, setCapture, signLog: sampleOverride ?? ((active && logs[active.id]) || {}), resetSignLog, setSampleLog, sampleLog: !!sampleOverride, practice, setPractice }),
+    [tokens, last, live, undo, clear, speakSentence, setCapture, active, logs, resetSignLog, sampleOverride, practice],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

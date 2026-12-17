@@ -20,12 +20,35 @@ export interface Sign {
   createdAt: number;
 }
 
+/** What a person's calibration and signs were made with. They do not carry over between inputs. */
+export type InputKind = 'glove' | 'hand' | 'face';
+
+export const INPUT_NAMES: Record<InputKind, string> = { glove: 'the glove', hand: 'the hand camera', face: 'the face camera' };
+
+/** The input in use now, from the connection's source and camera mode. */
+export function inputKind(source: string, cameraMode: string | null): InputKind | null {
+  if (source === 'ble' || source === 'demo') return 'glove';
+  if (source === 'camera') return cameraMode === 'face' ? 'face' : 'hand';
+  return null;
+}
+
+/**
+ * True when the person was calibrated with a different input than the one connected now,
+ * e.g. signs taught with the glove but the hand camera is on. Older profiles that don't
+ * record their input are never flagged.
+ */
+export function inputMismatch(p: Pick<Profile, 'calibrated' | 'input'> | null | undefined, now: InputKind | null): boolean {
+  return !!p?.calibrated && !!p.input && !!now && p.input !== now;
+}
+
 export interface Profile {
   id: string;
   name: string;
   lang: Lang;
   calibration: Calibration;
   calibrated: boolean;
+  /** The input used to calibrate (and so to teach the signs). Missing on older profiles. */
+  input?: InputKind;
   /** Feature vector of the relaxed hand — the segmenter's rest pose. */
   rest: number[];
   signs: Sign[];
@@ -106,6 +129,7 @@ export function isProfile(v: unknown): v is Profile {
     !!p && typeof p.id === 'string' && typeof p.name === 'string' && isLang(p.lang) &&
     !!p.calibration && isNumArr(p.calibration.relaxed, 5) && isNumArr(p.calibration.bent, 5) &&
     typeof p.calibrated === 'boolean' && isNumArr(p.rest, 9) &&
+    (p.input === undefined || p.input === 'glove' || p.input === 'hand' || p.input === 'face') &&
     Array.isArray(p.signs) && p.signs.length <= 300 && p.signs.every(isSign)
   );
 }

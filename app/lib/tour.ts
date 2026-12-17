@@ -226,6 +226,7 @@ export function demoProfile(rest = demoRest()): Profile {
     lang: 'en',
     calibration: { relaxed: [...SIM_CALIBRATION.relaxed], bent: [...SIM_CALIBRATION.bent] },
     calibrated: true,
+    input: 'glove',
     rest,
     signs: [demoSign('yes', 'Yes', recordShape(YES_SHAPE, TEACH_SAMPLES, rest)), demoSign('water', WATER_TEXT, [])],
   };

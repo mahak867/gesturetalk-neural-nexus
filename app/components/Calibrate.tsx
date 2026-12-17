@@ -108,7 +108,7 @@ export function Calibrate({ onClose }: { onClose: () => void }) {
           </p>
           {faults.some(Boolean) && (
             <p role="alert" className="rounded-xl bg-[var(--tint-pain)] p-3">
-              <Icon name="triangle-alert" className="mr-1.5 text-[var(--urgent)]" />The {FINGERS.filter((_, i) => faults[i]).join(', ')} sensor reads at its limit — it may be unplugged or broken. Check the cable and solder joints.
+              <Icon name="triangle-alert" className="mr-1.5 text-[var(--alarm-ink)]" />The {FINGERS.filter((_, i) => faults[i]).join(', ')} sensor reads at its limit — it may be unplugged or broken. Check the cable and solder joints.
             </p>
           )}
           {act.filter(Boolean).length === 0 && (

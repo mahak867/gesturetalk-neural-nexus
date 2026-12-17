@@ -10,35 +10,30 @@ export function MessageBar({ onShow }: { onShow: () => void }) {
   const empty = !message.trim();
 
   return (
-    <section aria-label="Message" className="card flex flex-col gap-2 p-2">
-      <output
-        aria-live="polite"
-        className="block min-h-[3.25rem] px-3 pt-2 text-[1.45em] font-semibold leading-snug break-words"
-      >
-        {message || <span className="font-normal text-[var(--muted)]">{pick(settings.lang, { en: 'Your message appears here…', hi: 'अपना संदेश यहाँ बनाइए…', ta: 'உங்கள் செய்தி இங்கே வரும்…' })}</span>}
-      </output>
-      <div className="grid grid-cols-[2fr_1fr_1fr_1fr] gap-2">
-        <Key label="Speak message" variant="accent" className="flex items-center justify-center gap-2 py-3 text-[1.05em]" onActivate={() => say(message)}>
-          <Icon name="volume-2" className="text-[1.15em]" /> {pick(settings.lang, { en: 'Speak', hi: 'बोलें', ta: 'பேசு' })}
-        </Key>
-        <Key label="Show message to the other person" variant="soft" className="flex flex-col items-center gap-1 py-3" onActivate={onShow}>
-          <Icon name="presentation" className="text-[1.2em]" />
-          <span className="text-[0.75em]">{pick(settings.lang, { en: 'Show', hi: 'दिखाएँ', ta: 'காட்டு' })}</span>
-        </Key>
-        <Key
-          label="Delete last word"
-          variant="soft"
-          className={`flex flex-col items-center gap-1 py-3 ${empty ? 'key--dim' : ''}`}
-          onActivate={() => setMessage((m) => m.trimEnd().replace(/\S+$/u, ''))}
-        >
-          <Icon name="delete" className="text-[1.2em]" />
-          <span className="text-[0.75em]">{pick(settings.lang, { en: 'Word', hi: 'शब्द', ta: 'சொல்' })}</span>
-        </Key>
-        <Key label="Clear message" variant="soft" className={`flex flex-col items-center gap-1 py-3 ${empty ? 'key--dim' : ''}`} onActivate={() => setMessage('')}>
-          <Icon name="x" className="text-[1.2em]" />
-          <span className="text-[0.75em]">{pick(settings.lang, { en: 'Clear', hi: 'साफ़', ta: 'அழி' })}</span>
-        </Key>
+    <section aria-label="Message" className="card talk-sent msg-bar">
+      <div className="lab">
+        <span className="eyebrow">Message</span>
+        <b>{pick(settings.lang, { en: 'Tap phrases to build it', hi: 'वाक्य जोड़ने के लिए छुएँ', ta: 'தொட்டுச் சேர்க்கவும்' })}</b>
       </div>
+      <div className="talk-words">
+        <output aria-live="polite" className="msg-out">
+          {message || <span className="talk-empty">{pick(settings.lang, { en: 'Your message appears here…', hi: 'अपना संदेश यहाँ बनाइए…', ta: 'உங்கள் செய்தி இங்கே வரும்…' })}</span>}
+        </output>
+        <span className="end">
+          <Key label="Delete last word" variant="ghost" className={`talk-tool ${empty ? 'key--dim' : ''}`} onActivate={() => setMessage((m) => m.trimEnd().replace(/\S+$/u, ''))}>
+            <Icon name="w-undo" /> <span className="talk-tool-t">{pick(settings.lang, { en: 'Word', hi: 'शब्द', ta: 'சொல்' })}</span>
+          </Key>
+          <Key label="Clear message" variant="ghost" className={`talk-tool ${empty ? 'key--dim' : ''}`} onActivate={() => setMessage('')}>
+            <Icon name="w-x" /> <span className="talk-tool-t">{pick(settings.lang, { en: 'Clear', hi: 'साफ़', ta: 'அழி' })}</span>
+          </Key>
+        </span>
+      </div>
+      <Key label="Show message to the other person" variant="no" className="talk-show" onActivate={onShow}>
+        <Icon name="w-show" /> {pick(settings.lang, { en: 'Show', hi: 'दिखाएँ', ta: 'காட்டு' })}
+      </Key>
+      <Key label="Speak message" variant="yes" className="talk-speak" onActivate={() => say(message)}>
+        <Icon name="w-speak" /> {pick(settings.lang, { en: 'Speak', hi: 'बोलें', ta: 'பேசு' })}
+      </Key>
     </section>
   );
 }

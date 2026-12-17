@@ -4,44 +4,50 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { AppProvider, useApp } from './hooks/useApp';
 import { GloveProvider } from './hooks/useGlove';
-import { ProfilesProvider, useProfiles } from './hooks/useProfiles';
+import { ProfilesProvider } from './hooks/useProfiles';
 import { TranslatorProvider } from './hooks/useTranslator';
 import { useScanner } from './hooks/useScanner';
-import { GloveBar } from './components/GloveBar';
 import { TranslateView } from './components/TranslateView';
 import { SignsView } from './components/SignsView';
-import { BoardView } from './components/BoardView';
+import { BoardView, type BoardSub } from './components/BoardView';
+import { LookView } from './components/LookView';
+import { CarerView } from './components/CarerView';
 import { SettingsPanel } from './components/SettingsPanel';
 import { ProfilesPanel } from './components/ProfilesPanel';
 import { AlarmOverlay, History, PartnerView } from './components/Overlays';
 import { Icon, type IconName } from './components/Icon';
+import { PatientBar } from './components/PatientBar';
 import { Tour } from './components/Tour';
 import { GazeLayer } from './components/GazeLayer';
-import { pick, QUICK } from './lib/vocab';
 import { load, save } from './lib/storage';
-import { wantsTour } from './lib/tour';
+import { isNight } from './lib/settings';
+import { wantsTour, type TourTab } from './lib/tour';
 
 /** Set NEXT_PUBLIC_DEMO_MODE=1 on a public deploy to show the simulator banner and offer the tour. */
 const DEMO_MODE = process.env.NEXT_PUBLIC_DEMO_MODE === '1';
 const TOUR_KEY = 'gt.tourDone';
 
-type Tab = 'translate' | 'signs' | 'board' | 'history' | 'settings';
+export type Tab = 'talk' | 'look' | 'carer' | 'boards' | 'signs' | 'history' | 'settings';
 
-const TABS: { id: Tab; icon: IconName; en: string; hi: string; ta: string }[] = [
-  { id: 'translate', icon: 'hand', en: 'Translate', hi: 'अनुवाद', ta: 'மொழிபெயர்' },
-  { id: 'signs', icon: 'hand-heart', en: 'Signs', hi: 'इशारे', ta: 'சைகைகள்' },
-  { id: 'board', icon: 'layout-grid', en: 'Board', hi: 'बोर्ड', ta: 'பலகை' },
-  { id: 'history', icon: 'history', en: 'History', hi: 'इतिहास', ta: 'வரலாறு' },
-  { id: 'settings', icon: 'settings', en: 'Settings', hi: 'सेटिंग्स', ta: 'அமைப்புகள்' },
+type Words = { en: string; hi: string; ta: string };
+const TABS: (Words & { id: Tab; icon: IconName; short?: Words })[] = [
+  { id: 'talk', icon: 'w-talk', en: 'Talk', hi: 'बात', ta: 'பேசு' },
+  { id: 'look', icon: 'w-look', en: 'Look', hi: 'देखें', ta: 'பார்' },
+  { id: 'carer', icon: 'w-carer', en: 'Carer asks', hi: 'सवाल', ta: 'கேள்வி', short: { en: 'Carer', hi: 'सवाल', ta: 'கேள்வி' } },
+  { id: 'boards', icon: 'w-boards', en: 'Boards', hi: 'बोर्ड', ta: 'பலகைகள்' },
+  { id: 'signs', icon: 'w-signs', en: 'Signs', hi: 'इशारे', ta: 'சைகைகள்' },
+  { id: 'history', icon: 'w-history', en: 'History', hi: 'इतिहास', ta: 'வரலாறு' },
+  { id: 'settings', icon: 'w-settings', en: 'Settings', hi: 'सेटिंग्स', ta: 'அமைப்புகள்' },
 ];
 
 function Shell() {
-  const { settings, say } = useApp();
-  const { active } = useProfiles();
-  const [tab, setTab] = useState<Tab>('translate');
+  const { settings } = useApp();
+  const [tab, setTab] = useState<Tab>('talk');
+  const [boardSub, setBoardSub] = useState<BoardSub>('needs');
   const [showPartner, setShowPartner] = useState(false);
   const [touring, setTouring] = useState(false);
   const [tourDone, setTourDone] = useState(true);
+  const [night, setNight] = useState(false);
 
   useEffect(() => {
     /* eslint-disable react-hooks/set-state-in-effect -- read device storage and the link after hydration */
@@ -51,8 +57,16 @@ function Shell() {
     /* eslint-enable react-hooks/set-state-in-effect */
   }, []);
 
+  // Night look: chosen in Settings, or automatic by the clock (checked every minute).
+  useEffect(() => {
+    const check = () => setNight(isNight(settings.theme));
+    check();
+    const id = window.setInterval(check, 60_000);
+    return () => window.clearInterval(id);
+  }, [settings.theme]);
+
   const startTour = () => {
-    setTab('translate');
+    setTab('talk');
     setTouring(true);
   };
   const endTour = useCallback(() => {
@@ -60,67 +74,84 @@ function Shell() {
     setTourDone(true);
     save(TOUR_KEY, true);
   }, []);
-  const callHelp = () => say(QUICK.help.text[settings.lang], { urgent: true });
+  const tourTab = useCallback((t: TourTab) => {
+    if (t === 'boards') setBoardSub('needs');
+    setTab(t);
+  }, []);
   useScanner(settings.scanning, settings.scanMs);
 
   useEffect(() => {
     const root = document.documentElement;
     root.style.fontSize = `${settings.scale * 100}%`;
     root.dataset.contrast = settings.highContrast ? 'high' : 'normal';
+    root.classList.toggle('night', night && !settings.highContrast);
+    // The body map (and anything else) follows the app's own day / night look, not the OS.
+    root.dataset.theme = night || settings.highContrast ? 'night' : 'day';
     root.lang = settings.lang;
-  }, [settings.scale, settings.highContrast, settings.lang]);
+    document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', night ? '#0d1013' : '#f2eee5'));
+  }, [settings.scale, settings.highContrast, settings.lang, night]);
 
   const show = () => setShowPartner(true);
+  const openBoard = (sub: BoardSub) => {
+    setBoardSub(sub);
+    setTab('boards');
+  };
+  const t = (x: Words) => x[settings.lang];
 
   return (
-    <div
-      className={`mx-auto flex min-h-dvh max-w-5xl flex-col gap-3 px-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:px-5 ${
-        touring ? 'pb-[calc(var(--nav-h)+env(safe-area-inset-bottom)+min(52dvh,30rem)+1.5rem)]' : 'pb-[calc(var(--nav-h)+env(safe-area-inset-bottom)+1rem)]'
-      }`}
-    >
-      {DEMO_MODE && (
-        <aside aria-label="About this demo" className="demo-banner flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl px-4 py-2.5 text-[0.88em]">
-          <span className="flex min-w-0 flex-1 items-center gap-2">
-            <Icon name="sparkles" className="shrink-0" />
-            <span>Public demo with a simulated glove. No hardware needed, and nothing leaves this device.</span>
-          </span>
-          {!touring && (
-            <button type="button" className="font-bold underline underline-offset-2" onClick={startTour}>
-              {tourDone ? 'Replay the 3-minute guided demo' : 'Take the 3-minute guided demo'}
-            </button>
-          )}
-        </aside>
-      )}
+    <div className={`ward-app ${tab === 'look' ? 'ward-app--full' : ''}`}>
+      <PatientBar night={night} onPerson={() => setTab('settings')} />
 
-      <header className="flex items-center gap-2">
-        <GloveBar />
-        <div className="ml-auto flex min-w-0 items-center gap-2">
-          {active && (
-            <button type="button" className="pill min-w-0" onClick={() => setTab('settings')} aria-label={`Person: ${active.name}. Change in settings`}>
-              <Icon name="user" className="shrink-0" />
-              <span className="truncate">{active.name}</span>
-            </button>
-          )}
-          <button type="button" data-scan className="pill pill--urgent shrink-0" onClick={callHelp} aria-label="Call for help now">
-            <Icon name="siren" />
-            {pick(settings.lang, { en: 'Help', hi: 'मदद', ta: 'உதவி' })}
-          </button>
-        </div>
-      </header>
+      <nav aria-label="Main" className="rail">
+        {TABS.map((x, i) => (
+          <RailItem key={x.id} spacer={i === TABS.length - 1} current={tab === x.id} icon={x.icon} onClick={() => setTab(x.id)}>
+            {x.short ? (
+              <>
+                <span className="max-[899px]:hidden">{t(x)}</span>
+                <span className="min-[900px]:hidden">{t(x.short)}</span>
+              </>
+            ) : (
+              <span>{t(x)}</span>
+            )}
+          </RailItem>
+        ))}
+      </nav>
 
-      <main className="flex-1">
-        <div key={tab} className="fade-in">
-          {tab === 'translate' && (
-            <TranslateView onShow={show} goSigns={() => setTab('signs')} onTour={touring ? undefined : startTour} />
+      <main className={`wmain ${touring ? 'pb-[min(52dvh,30rem)]' : ''}`}>
+        {DEMO_MODE && (
+          <aside aria-label="About this demo" className="demo-banner mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl px-4 py-2.5 text-[0.9em]">
+            <span className="flex min-w-0 flex-1 items-center gap-2">
+              <Icon name="sparkles" className="shrink-0" />
+              <span>Public demo with a simulated glove. No hardware needed, and nothing leaves this device.</span>
+            </span>
+            {!touring && (
+              <button type="button" className="font-bold underline underline-offset-2" onClick={startTour}>
+                {tourDone ? 'Replay the 3-minute guided demo' : 'Take the 3-minute guided demo'}
+              </button>
+            )}
+          </aside>
+        )}
+        <div key={tab} className="screen fade-in">
+          {tab === 'talk' && (
+            <TranslateView
+              onShow={show}
+              goSigns={() => setTab('signs')}
+              goHistory={() => setTab('history')}
+              openBoard={openBoard}
+              onTour={touring ? undefined : startTour}
+            />
           )}
-          {tab === 'signs' && <SignsView />}
-          {tab === 'board' && <BoardView onShow={show} />}
+          {tab === 'look' && <LookView onExit={() => setTab('talk')} />}
+          {tab === 'carer' && <CarerView openBoard={openBoard} />}
+          {tab === 'boards' && <BoardView sub={boardSub} setSub={setBoardSub} onShow={show} />}
+          {tab === 'signs' && <SignsView goLook={() => setTab('look')} />}
           {tab === 'history' && <History />}
           {tab === 'settings' && (
-            <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-              <ProfilesPanel />
+            <div className="mx-auto grid max-w-5xl grid-cols-[minmax(0,1fr)] gap-4 max-[899px]:pt-2">
+              <h1 className="h1">{t(TABS[6])}</h1>
               <SettingsPanel />
-              <p className="text-center text-[0.85em] text-[var(--muted)]">
+              <ProfilesPanel />
+              <p className="text-center text-[0.85em] text-[var(--ink-2)]">
                 Works offline · Everything stays on this device · <Link className="underline" href="/privacy">Privacy</Link>
               </p>
             </div>
@@ -128,29 +159,23 @@ function Shell() {
         </div>
       </main>
 
-      <nav aria-label="Main" className="bottom-nav">
-        <div className="mx-auto grid max-w-5xl grid-cols-5 gap-1">
-          {TABS.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              data-scan
-              className="tab"
-              aria-current={tab === t.id ? 'page' : undefined}
-              onClick={() => setTab(t.id)}
-            >
-              <Icon name={t.icon} className="tab-icon" />
-              {t[settings.lang]}
-            </button>
-          ))}
-        </div>
-      </nav>
-
-      {touring && <Tour setTab={setTab} onClose={endTour} />}
+      {touring && <Tour setTab={tourTab} onClose={endTour} />}
       {showPartner && <PartnerView onClose={() => setShowPartner(false)} />}
       <AlarmOverlay />
       <GazeLayer />
     </div>
+  );
+}
+
+function RailItem({ current, icon, spacer, onClick, children }: { current: boolean; icon: IconName; spacer?: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <>
+      {spacer && <span className="sp" aria-hidden />}
+      <button type="button" data-scan className="rail-item" aria-current={current ? 'page' : undefined} onClick={onClick}>
+        <Icon name={icon} />
+        {children}
+      </button>
+    </>
   );
 }
 

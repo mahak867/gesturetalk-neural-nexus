@@ -1,4 +1,4 @@
-import { DEFAULT_SETTINGS, normalizeSettings } from '../app/lib/settings';
+import { DEFAULT_SETTINGS, isNight, normalizeSettings, SAMPLE_WARD } from '../app/lib/settings';
 import { load, save } from '../app/lib/storage';
 
 describe('settings', () => {
@@ -35,5 +35,28 @@ describe('look-to-choose settings', () => {
     expect(normalizeSettings({ gazeSelect: 'wink', gazePoints: 7 }).gazeSelect).toBe('dwell');
     expect(normalizeSettings({ gazePoints: 5 }).gazePoints).toBe(5);
     expect(normalizeSettings({ gazeSelect: 'both', gaze: true })).toMatchObject({ gazeSelect: 'both', gaze: true });
+  });
+});
+
+describe('ward look and patient bar', () => {
+  it('starts with the labelled sample bed and automatic night', () => {
+    const s = normalizeSettings({});
+    expect(s.wardSample).toBe(true);
+    expect(s.ward).toEqual(SAMPLE_WARD);
+    expect(s.theme).toBe('auto');
+  });
+  it('keeps edited bed details and trims overlong ones', () => {
+    const s = normalizeSettings({ wardSample: false, ward: { bed: '3', name: 'x'.repeat(99), nurse: 7 } });
+    expect(s.wardSample).toBe(false);
+    expect(s.ward.bed).toBe('3');
+    expect(s.ward.name).toHaveLength(60);
+    expect(s.ward.nurse).toBe(SAMPLE_WARD.nurse);
+    expect(normalizeSettings({ theme: 'disco' }).theme).toBe('auto');
+  });
+  it('turns night on automatically from 21:00 to 06:00', () => {
+    expect(isNight('auto', new Date(2026, 11, 17, 2, 14))).toBe(true);
+    expect(isNight('auto', new Date(2026, 11, 17, 14, 32))).toBe(false);
+    expect(isNight('night', new Date(2026, 11, 17, 14, 32))).toBe(true);
+    expect(isNight('day', new Date(2026, 11, 17, 2, 14))).toBe(false);
   });
 });

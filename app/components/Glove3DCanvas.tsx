@@ -12,10 +12,12 @@ interface Props {
   source: DirectionSource;
   reducedMotion: boolean;
   onDemote: (why: 'slow' | 'failed') => void;
+  /** Tailwind height class for the canvas; defaults to the full-size view. */
+  height?: string;
 }
 
 /** The WebGL canvas for the 3D glove, plus the same signing state and hold bar as the 2D view. */
-export default function Glove3DCanvas({ live, source, reducedMotion, onDemote }: Props) {
+export default function Glove3DCanvas({ live, source, reducedMotion, onDemote, height = GLOVE_VIEW_HEIGHT }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
   const ring = useRef<HTMLSpanElement>(null);
   const label = useRef<HTMLSpanElement>(null);
@@ -108,7 +110,7 @@ export default function Glove3DCanvas({ live, source, reducedMotion, onDemote }:
 
   return (
     <div className="grid gap-2">
-      <div ref={wrap} role="img" aria-label="3D glove: waiting for the glove" className={`relative ${GLOVE_VIEW_HEIGHT} w-full`} data-glove3d>
+      <div ref={wrap} role="img" aria-label="3D glove: waiting for the glove" className={`relative ${height} w-full`} data-glove3d>
         {!ready && <span className="absolute inset-0 grid place-items-center text-[0.85em] text-[var(--muted)]">Loading 3D glove…</span>}
       </div>
       <div className="flex items-center gap-3" aria-hidden>

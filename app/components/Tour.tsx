@@ -225,7 +225,7 @@ function StepPlayer({ id, api }: { id: TourStepId; api: React.RefObject<Api> }) 
             <li key={i} className="fade-in flex items-start gap-1.5">
               <Icon
                 name={l.tone === 'ok' ? 'circle-check' : l.tone === 'no' ? 'triangle-alert' : 'circle'}
-                className={`mt-0.5 shrink-0 ${l.tone === 'ok' ? 'text-[var(--yes)]' : l.tone === 'no' ? 'text-[var(--urgent)]' : 'text-[var(--muted)]'}`}
+                className={`mt-0.5 shrink-0 ${l.tone === 'ok' ? 'text-[var(--yes)]' : l.tone === 'no' ? 'text-[var(--alarm-ink)]' : 'text-[var(--muted)]'}`}
               />
               <span>{l.text}</span>
             </li>
@@ -315,7 +315,7 @@ async function performAndRead(c: Ctx, s: Shape) {
 const SCRIPTS: Record<TourStepId, (c: Ctx) => Promise<void>> = {
   async why(c) {
     c.api.current.app.setTourSettings(BASE);
-    await showTab(c, 'translate');
+    await showTab(c, 'talk');
     await ensureDemo(c);
     c.log('Demo glove connected: 5 finger sensors and motion at 50 Hz, simulated with noise and tremor.', 'ok');
     c.log('Demo patient loaded. Calibration uses the simulator’s known sensor range; “Yes” was pre-taught with the same demo glove.', 'ok');
@@ -359,7 +359,7 @@ const SCRIPTS: Record<TourStepId, (c: Ctx) => Promise<void>> = {
     c.api.current.app.setTourSettings(BASE);
     await ensureDemo(c);
     await ensureTaught(c);
-    await showTab(c, 'translate');
+    await showTab(c, 'talk');
     await c.sleep(500);
     for (const s of [TEACH_SHAPE, YES_SHAPE, AMBIGUOUS_SHAPE]) {
       const r = await performAndRead(c, s);
@@ -372,7 +372,7 @@ const SCRIPTS: Record<TourStepId, (c: Ctx) => Promise<void>> = {
 
   async gaze(c) {
     c.api.current.app.setTourSettings(BASE);
-    await showTab(c, 'board');
+    await showTab(c, 'boards');
     const model = simulatedGazeModel();
     c.log(`Simulated 9-dot eye calibration fitted: ${calibrationQuality(model.rms)}, average error ${(model.rms * 100).toFixed(1)}% of the screen.`, 'ok');
     const first = BOARDS[0].phrases.find((p) => p.id === 'water')!.text.en;
@@ -401,7 +401,7 @@ const SCRIPTS: Record<TourStepId, (c: Ctx) => Promise<void>> = {
 
   async carer(c) {
     c.api.current.app.setTourSettings({ ...BASE, listen: true });
-    await showTab(c, 'translate');
+    await showTab(c, 'carer');
     if (!(await c.until(() => !!byLabel('Type what the carer asked')))) throw new Error('the Carer asks panel is not showing');
     reveal(document.querySelector('[aria-label="Carer asks"]'), !c.reduced);
     for (const q of CARER_QUESTIONS) {
@@ -422,7 +422,7 @@ const SCRIPTS: Record<TourStepId, (c: Ctx) => Promise<void>> = {
   },
 
   async languages(c) {
-    await showTab(c, 'board');
+    await showTab(c, 'boards');
     for (const lang of ['ta', 'hi'] as const) {
       c.api.current.app.setTourSettings({ ...BASE, lang });
       await c.sleep(900);

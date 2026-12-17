@@ -1,6 +1,5 @@
 'use client';
 
-import { useState } from 'react';
 import { useApp } from '../hooks/useApp';
 import { BOARDS } from '../lib/vocab';
 import { MessageBar } from './MessageBar';
@@ -8,49 +7,46 @@ import { PhraseBoard } from './PhraseBoard';
 import { PainBoard } from './PainBoard';
 import { Keyboard } from './Keyboard';
 import { DemoPad } from './DemoPad';
-import { ListenPanel } from './ListenPanel';
+import { Icon } from './Icon';
 
-type Sub = 'needs' | 'feel' | 'talk' | 'pain' | 'type';
+export type BoardSub = 'needs' | 'feel' | 'talk' | 'pain' | 'type';
 
-const SUBS: { id: Sub; icon: string; en: string; hi: string; ta: string }[] = [
-  { id: 'needs', icon: '🙋', en: 'Needs', hi: 'ज़रूरतें', ta: 'தேவைகள்' },
-  { id: 'feel', icon: '💬', en: 'Feelings', hi: 'भावनाएँ', ta: 'உணர்வுகள்' },
-  { id: 'talk', icon: '🗣️', en: 'Talk', hi: 'बातचीत', ta: 'பேச்சு' },
-  { id: 'pain', icon: '🤕', en: 'Pain', hi: 'दर्द', ta: 'வலி' },
-  { id: 'type', icon: '⌨️', en: 'Type', hi: 'लिखें', ta: 'எழுது' },
+const SUBS: { id: BoardSub; en: string; hi: string; ta: string }[] = [
+  { id: 'needs', en: 'Needs', hi: 'ज़रूरतें', ta: 'தேவைகள்' },
+  { id: 'pain', en: 'Pain', hi: 'दर्द', ta: 'வலி' },
+  { id: 'feel', en: 'Feelings', hi: 'भावनाएँ', ta: 'உணர்வுகள்' },
+  { id: 'talk', en: 'Talk', hi: 'बातचीत', ta: 'பேச்சு' },
+  { id: 'type', en: 'Type', hi: 'लिखें', ta: 'எழுது' },
 ];
 
-/** Touch boards: for days the hand is too tired for the glove, or for carers. */
-export function BoardView({ onShow }: { onShow: () => void }) {
+/** Touch boards: for days the hand is too tired for the glove, or for carers. Fixed layout: nothing moves. */
+export function BoardView({ sub, setSub, onShow }: { sub: BoardSub; setSub: (s: BoardSub) => void; onShow: () => void }) {
   const { settings } = useApp();
-  const [sub, setSub] = useState<Sub>('needs');
   const board = BOARDS.find((b) => b.id === sub);
+  const i = SUBS.findIndex((s) => s.id === sub);
 
   return (
-    <div className="grid gap-3">
-      <MessageBar onShow={onShow} />
-      <ListenPanel onMore={setSub} />
-      <div role="tablist" aria-label="Boards" className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
-        {SUBS.map((s) => (
-          <button
-            key={s.id}
-            type="button"
-            role="tab"
-            data-scan
-            aria-selected={sub === s.id}
-            onClick={() => setSub(s.id)}
-            className={`pill shrink-0 ${sub === s.id ? 'pill--cta' : ''}`}
-          >
-            <span aria-hidden>{s.icon}</span>
-            {s[settings.lang]}
-          </button>
-        ))}
-      </div>
-      <div key={sub} className="fade-in">
+    <div className="boards">
+      <header className="boards-hd">
+        <h1 className="h1 text-[34px]">{SUBS[i][settings.lang]}</h1>
+        <span className="eyebrow max-[899px]:hidden">Board {i + 1} of {SUBS.length}</span>
+        <div role="tablist" aria-label="Boards" className="boards-tabs no-scrollbar">
+          {SUBS.map((s) => (
+            <button key={s.id} type="button" role="tab" data-scan aria-selected={sub === s.id} onClick={() => setSub(s.id)}>
+              {s[settings.lang]}
+            </button>
+          ))}
+        </div>
+        <span className="flex-1" />
+        <span className="chip hide-lt-1280"><Icon name="w-look" /> Look to choose works here</span>
+        <span className="chip hide-lt-1100">Fixed layout · never moves</span>
+      </header>
+      <div key={sub} className="fade-in boards-body">
         {board && <PhraseBoard board={board} />}
         {sub === 'pain' && <PainBoard />}
         {sub === 'type' && <Keyboard />}
       </div>
+      {sub !== 'pain' && <MessageBar onShow={onShow} />}
       <DemoPad />
     </div>
   );

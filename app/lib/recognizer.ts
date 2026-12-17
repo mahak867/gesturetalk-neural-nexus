@@ -218,6 +218,11 @@ export interface Match {
   closest: string | null;
   /** The closest sign's reject limit; distance / limit is 0 for a perfect match, 1 at the edge. */
   limit: number;
+  /**
+   * The next two candidates after the best one, with how close each came to being accepted
+   * (0 = at or past its reject limit, 1 = a perfect match). Shown as "also possible".
+   */
+  alternatives: { id: string; closeness: number }[];
 }
 
 /**
@@ -247,13 +252,14 @@ export function classify(seg: Seq, templates: Template[], strictness = 1): Match
     }))
     .sort((x, y) => x.d - y.d);
 
-  if (best.length === 0) return { id: null, distance: Infinity, confidence: 0, runnerUp: null, closest: null, limit: Infinity };
+  if (best.length === 0) return { id: null, distance: Infinity, confidence: 0, runnerUp: null, closest: null, limit: Infinity, alternatives: [] };
   const [top, second] = best;
   const fit = Math.max(0, 1 - top.d / top.limit);
   const margin = second ? Math.min(1, (second.d - top.d) / Math.max(top.d, 1e-6)) : 1;
   const confidence = Math.round(fit * Math.min(1, 0.4 + margin) * 100) / 100;
   const accepted = top.d <= top.limit && confidence >= 0.15;
-  return { id: accepted ? top.id : null, distance: top.d, confidence: accepted ? confidence : 0, runnerUp: second?.id ?? null, closest: top.id, limit: top.limit };
+  const alternatives = best.slice(1, 3).map((b) => ({ id: b.id, closeness: Math.round(Math.max(0, 1 - b.d / b.limit) * 100) / 100 }));
+  return { id: accepted ? top.id : null, distance: top.d, confidence: accepted ? confidence : 0, runnerUp: second?.id ?? null, closest: top.id, limit: top.limit, alternatives };
 }
 
 /**

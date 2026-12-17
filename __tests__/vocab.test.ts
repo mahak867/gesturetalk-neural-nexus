@@ -13,6 +13,10 @@ describe('vocabulary', () => {
   it('builds pain sentences and flags severe pain', () => {
     expect(painSentence('en', 8, 'chest')).toEqual({ text: 'I have very bad pain in my chest (8/10)', urgent: true });
     expect(painSentence('hi', 2).urgent).toBe(false);
+    // An exact number between the steps uses the nearest step at or below it, and keeps the number.
+    expect(painSentence('en', 7)).toEqual({ text: 'I have bad pain (7/10)', urgent: true });
+    expect(painSentence('en', 1).text).toBe('I have a little pain (1/10)');
+    expect(painSentence('en', 0).text).toBe('I have no pain (0/10)');
     expect(painSentence('hi', 4, 'head').text).toContain('सिर');
   });
   it('builds Tamil pain sentences with the locative ending', () => {

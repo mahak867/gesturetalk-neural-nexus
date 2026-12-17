@@ -4,8 +4,8 @@
   "description": "Free, offline communication board for patients who cannot speak.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#f7f7f5",
-  "theme_color": "#1f5fbf",
+  "background_color": "#f2eee5",
+  "theme_color": "#f2eee5",
   "orientation": "any",
   "icons": [
     {

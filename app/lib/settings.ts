@@ -4,6 +4,29 @@ export type Activation = 'tap' | 'release' | 'dwell';
 /** How a looked-at button is chosen in "Look to choose" mode. */
 export type GazeSelect = 'dwell' | 'blink' | 'both';
 
+/** Day (warm paper) or night (dark ward) look. auto = night from 21:00 to 06:00. */
+export type Theme = 'auto' | 'day' | 'night';
+
+/** Who is in this bed: shown in the patient bar at the top of every screen. */
+export interface Ward {
+  unit: string;
+  bed: string;
+  name: string;
+  age: string;
+  notes: string;
+  nurse: string;
+}
+
+/** Sample bed details, shown (and labelled "sample") until someone edits them. */
+export const SAMPLE_WARD: Ward = {
+  unit: 'Neuro ICU',
+  bed: '14',
+  name: 'Ravi Subramanian',
+  age: '67',
+  notes: 'Stroke · left side weak · speaks Tamil, English',
+  nurse: 'Priya Kannan',
+};
+
 export interface Settings {
   lang: Lang;
   /** tap = on press; release = on lift (forgives slips/tremor); dwell = hold still. */
@@ -40,6 +63,10 @@ export interface Settings {
   gazePoints: 5 | 9;
   /** "Carer asks": show the carer's question (spoken or typed) and three suggested replies. */
   listen: boolean;
+  theme: Theme;
+  ward: Ward;
+  /** True while the patient bar still shows the sample details. */
+  wardSample: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -65,6 +92,9 @@ export const DEFAULT_SETTINGS: Settings = {
   gazeBlinkMs: 600,
   gazePoints: 9,
   listen: false,
+  theme: 'auto',
+  ward: SAMPLE_WARD,
+  wardSample: true,
 };
 
 const clamp = (n: unknown, lo: number, hi: number, d: number) =>
@@ -97,5 +127,30 @@ export function normalizeSettings(raw: unknown): Settings {
     gazeBlinkMs: clamp(s.gazeBlinkMs, 400, 1500, d.gazeBlinkMs),
     gazePoints: s.gazePoints === 5 ? 5 : 9,
     listen: s.listen === true,
+    theme: s.theme === 'day' || s.theme === 'night' ? s.theme : 'auto',
+    ward: normalizeWard(s.ward),
+    wardSample: s.wardSample !== false,
   };
+}
+
+const str = (v: unknown, d: string, max: number) => (typeof v === 'string' ? v.slice(0, max) : d);
+
+function normalizeWard(raw: unknown): Ward {
+  const w = (raw && typeof raw === 'object' ? raw : {}) as Partial<Record<keyof Ward, unknown>>;
+  const d = SAMPLE_WARD;
+  return {
+    unit: str(w.unit, d.unit, 30),
+    bed: str(w.bed, d.bed, 8),
+    name: str(w.name, d.name, 60),
+    age: str(w.age, d.age, 4),
+    notes: str(w.notes, d.notes, 90),
+    nurse: str(w.nurse, d.nurse, 40),
+  };
+}
+
+/** Night look: chosen, or automatic between 21:00 and 06:00 on this device's clock. */
+export function isNight(theme: Theme, at: Date = new Date()): boolean {
+  if (theme !== 'auto') return theme === 'night';
+  const h = at.getHours();
+  return h >= 21 || h < 6;
 }

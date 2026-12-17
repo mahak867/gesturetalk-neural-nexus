@@ -14,7 +14,7 @@ import { resample, Segmenter, type Seq } from './recognizer';
 import { features } from './sensors';
 import { DemoGlove, SHAPES, SIM_CALIBRATION, type Shape } from './simulator';
 
-export type TourTab = 'translate' | 'signs' | 'board' | 'settings';
+export type TourTab = 'talk' | 'signs' | 'boards' | 'carer' | 'settings';
 
 export type TourStepId = 'why' | 'teach' | 'recognise' | 'gaze' | 'carer' | 'languages' | 'drift' | 'privacy';
 
@@ -37,7 +37,7 @@ export const TOUR_STEPS: TourStep[] = [
     title: 'For people who can’t speak: ICU, ALS, stroke',
     caption:
       'Picture boards are slow and need a carer watching. Eye-gaze devices cost ₹80,000 or more and are rarely on a ward. Sign gloves expect sign language and full hand control. GestureTalk learns whatever movement this person still has, and speaks for them.',
-    tab: 'translate',
+    tab: 'talk',
     simulated: 'Simulated: a demo glove with sensor noise and tremor stands in for a patient.',
     seconds: 20,
   },
@@ -55,7 +55,7 @@ export const TOUR_STEPS: TourStep[] = [
     title: 'Recognised and spoken, or refused',
     caption:
       'A taught sign is matched by dynamic time warping and spoken at once. A movement halfway between two signs is refused, not guessed: in a hospital a false “yes” can do harm, a retry cannot.',
-    tab: 'translate',
+    tab: 'talk',
     simulated: 'Simulated: the demo glove performs two signs and one in-between movement.',
     seconds: 25,
   },
@@ -64,7 +64,7 @@ export const TOUR_STEPS: TourStep[] = [
     title: 'Look to choose: the eyes as a pointer',
     caption:
       'For someone who can only move their eyes, the front camera’s iris position is mapped to the screen and snapped to big buttons. Keep looking and the ring fills to choose. Or close the eyes on purpose for 0.6 s: normal blinks are ignored.',
-    tab: 'board',
+    tab: 'boards',
     simulated: 'Simulated: scripted eye readings replace the face camera, which stays off.',
     seconds: 25,
   },
@@ -73,7 +73,7 @@ export const TOUR_STEPS: TourStep[] = [
     title: 'Carer asks, patient answers in one move',
     caption:
       'The nurse asks out loud or types. GestureTalk works out what the question is about, offline, and offers three large answers in the patient’s language. One glance, blink, tap or sign picks one and it is spoken.',
-    tab: 'translate',
+    tab: 'carer',
     simulated: 'Simulated: the tour types the questions; the microphone stays off.',
     seconds: 25,
   },
@@ -82,7 +82,7 @@ export const TOUR_STEPS: TourStep[] = [
     title: 'Tamil and Hindi boards, with voice',
     caption:
       'Every board, quick answer and reply exists in English, हिन्दी and தமிழ், spoken with the phone’s own Indian-language voice when one is installed, and always shown in large text.',
-    tab: 'board',
+    tab: 'boards',
     simulated: null,
     seconds: 20,
   },

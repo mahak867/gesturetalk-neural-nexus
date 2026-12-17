@@ -8,8 +8,11 @@ import { classify, dtw, resample, type Seq } from '../lib/recognizer';
 import { mergeSamples, SAMPLES_PER_SIGN, type Sign } from '../lib/profiles';
 import { DemoPad } from './DemoPad';
 import { Glove3D } from './Glove3D';
-import { Sheet } from './Sheet';
 import { Icon } from './Icon';
+import { Ring } from './Ring';
+import { useApp } from '../hooks/useApp';
+import type { LiveRef } from '../hooks/useSegments';
+import { otherLangs } from '../lib/phrasebook';
 
 /**
  * Teach a sign by doing it a few times. Each attempt is checked against the
@@ -20,6 +23,7 @@ export function RecordSign({ sign, onClose, replace = false }: { sign: Sign; onC
   const { active, updateSign } = useProfiles();
   const { setCapture, live, resetSignLog } = useTranslator();
   const { buzz, status } = useGlove();
+  const { settings } = useApp();
   const [samples, setSamples] = useState<Seq[]>([]);
   const [warning, setWarning] = useState('');
   const target = Math.max(SAMPLES_PER_SIGN, sign.samples.length ? 2 : SAMPLES_PER_SIGN);
@@ -60,43 +64,155 @@ export function RecordSign({ sign, onClose, replace = false }: { sign: Sign; onC
     if (replace) resetSignLog(sign.id);
     onClose();
   };
+  const undoLast = () => {
+    commit(samplesRef.current.slice(0, -1));
+    setWarning('');
+  };
+
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, [onClose]);
+
+  const title = `${replace ? 'Re-record' : adding ? 'Add practice to' : 'Teach'} “${sign.output}”`;
+  const o = otherLangs(sign.output, settings.lang);
+  const step = done ? 3 : 2;
 
   return (
-    <Sheet title={`${replace ? 'Re-record' : adding ? 'Add practice to' : 'Teach'} “${sign.output}”`} onClose={onClose} wide>
-      <div className="grid gap-4">
-        <p className="text-[0.95em]">
-          Do the sign <b>{target} times</b>. Start from a relaxed hand, make the sign, then either hold it still for a moment or
-          relax again. Make it the way that is comfortable — it doesn’t need to be “correct” sign language.
-          {replace && ' These tries replace the old examples, so the sign follows how it is made now.'}
-        </p>
-        {status !== 'connected' && <p role="alert" className="rounded-xl bg-[var(--tint-feel)] p-3">Connect the glove (or the demo glove) first.</p>}
+    <div role="dialog" aria-modal="true" aria-label={title} className="teach fade-in">
+      <header className="teach-hd">
+        <h2 className="h1 text-[34px]">{replace ? 'Re-record a sign' : adding ? 'Practise a sign' : 'Teach a sign'}</h2>
+        <ol className="teach-steps" aria-label="Steps">
+          <li className="done"><span><Icon name="w-check" /></span>Name it</li>
+          <li className={step === 2 ? 'now' : 'done'}><span>{step > 2 ? <Icon name="w-check" /> : 2}</span>Record {target} samples</li>
+          <li className={step === 3 ? 'now' : ''}><span>3</span>Check &amp; save</li>
+        </ol>
+        <span className="flex-1" />
+        <button type="button" className="chip" onClick={onClose}>Cancel</button>
+      </header>
 
-        <div className="card p-4"><Glove3D live={live} /></div>
+      <div className="teach-body">
+        <section aria-label="Live hand" className="card teach-stage">
+          <p className="eyebrow">{status === 'connected' ? 'Live · sensors on this device' : 'Not connected'}</p>
+          {status !== 'connected' && <p role="alert" className="rounded-xl bg-[var(--signal-wash)] p-3">Connect the glove (or the demo glove) first.</p>}
+          <div className="teach-glove">
+            <Glove3D live={live} height="h-[300px]" />
+            <Bends live={live} />
+          </div>
+          <DemoPad compact />
+          <RecBar live={live} n={Math.min(samples.length + 1, target)} target={target} done={done} />
+        </section>
 
-        <div className="flex items-center justify-center gap-3" aria-live="polite" aria-label={`${samples.length} of ${target} recorded`}>
-          {Array.from({ length: target }, (_, i) => (
-            <span
-              key={i}
-              className={`grid h-12 w-12 place-items-center rounded-full text-[1.2em] font-bold transition-colors ${i < samples.length ? 'bg-[var(--yes)] text-white' : 'bg-[var(--surface-2)] text-[var(--muted)] ring-1 ring-[var(--line)]'}`}
-            >
-              {i < samples.length ? '✓' : i + 1}
-            </span>
-          ))}
-        </div>
-        {warning && <p role="status" className="rounded-xl bg-[var(--tint-feel)] p-3 text-[0.92em]"><Icon name="triangle-alert" className="mr-1.5" />{warning}</p>}
+        <div className="teach-side">
+          <section aria-label="New sign" className="card p-6">
+            <span className="eyebrow">{replace ? 'Replacing the old examples' : adding ? 'Adding practice' : 'New sign'}</span>
+            <p className="teach-name">{sign.output}</p>
+            {o.map((x, i) => (
+              <p key={x.lang} lang={x.lang} className={`${i ? 'text-[18px] text-[var(--ink-2)]' : 'text-[24px] font-semibold'} ${x.lang === 'ta' ? 'f-ta' : x.lang === 'hi' ? 'f-hi' : ''}`}>{x.text}</p>
+            ))}
+            {replace && <p className="mt-3 text-[14px] leading-snug text-[var(--ink-2)]">These tries replace the old examples, so the sign follows how it is made now.</p>}
+          </section>
 
-        <DemoPad compact />
+          <section className="card teach-samples">
+            <div className="flex justify-between"><span className="eyebrow">Samples</span><span className="eyebrow">{samples.length} of {target} kept</span></div>
+            <div aria-live="polite" aria-label={`${samples.length} of ${target} recorded`} className="grid gap-2">
+              {Array.from({ length: target }, (_, i) => (
+                <div key={i} className={`teach-s ${i < samples.length ? 'kept' : i === samples.length ? 'now' : ''}`}>
+                  <span className="n">{i + 1}</span>
+                  {i < samples.length ? <SampleLine seq={samples[i]} /> : <span className="flex-1 text-[13px] text-[var(--ink-3)]">{i === samples.length ? 'Waiting for the sign…' : ''}</span>}
+                  <span className="mono text-[12px] text-[var(--ink-2)]">{i < samples.length ? 'kept' : i === samples.length ? 'next' : ''}</span>
+                </div>
+              ))}
+            </div>
+          </section>
 
-        <div className="grid grid-cols-3 gap-2">
-          <button type="button" className="key py-3" onClick={onClose}>Cancel</button>
-          <button type="button" className="key py-3" disabled={!samples.length} onClick={() => { commit(samplesRef.current.slice(0, -1)); setWarning(''); }}>
-            Undo last
-          </button>
-          <button type="button" className="key key--accent py-3" disabled={!done} onClick={save}>
-            Save
-          </button>
+          <section className="card teach-q">
+            <div className="flex items-center justify-between gap-2">
+              <span className="eyebrow">Sign quality</span>
+              <span className={`tag ${warning ? 'tag--sig' : ''}`}>{warning ? 'Check this' : samples.length ? 'Good so far' : 'Not started'}</span>
+            </div>
+            {warning ? (
+              <p role="status" className="text-[15px] leading-snug"><Icon name="w-info" className="mr-1.5 text-[var(--signal-ink)]" />{warning}</p>
+            ) : (
+              <p className="text-[15px] leading-snug text-[var(--ink-2)]">
+                Each try is checked against the others and against {active?.name ?? 'this person'}’s other signs, so a clash shows up now, not at the bedside.
+              </p>
+            )}
+          </section>
+
+          <div className="teach-acts">
+            <button type="button" className="btn btn--out" disabled={!samples.length} onClick={undoLast}>
+              <Icon name="w-undo" /> Undo last
+            </button>
+            <button type="button" className="btn btn--ink" disabled={!done} onClick={save}>
+              Save
+            </button>
+          </div>
         </div>
       </div>
-    </Sheet>
+    </div>
+  );
+}
+
+const FINGERS = ['Thumb', 'Index', 'Middle', 'Ring', 'Little'];
+
+/** Live finger bend, read from the segmenter a few times a second. */
+function Bends({ live }: { live: React.RefObject<LiveRef> }) {
+  const [f, setF] = useState<number[] | null>(null);
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      const x = live.current?.features;
+      setF(x ? x.slice(0, 5).map((v) => Math.round(Math.max(0, Math.min(1, v)) * 20) / 20) : null);
+    }, 120);
+    return () => window.clearInterval(id);
+  }, [live]);
+  return (
+    <div className="teach-bends" aria-hidden>
+      <div className="flex justify-between"><span className="eyebrow">Finger bend</span></div>
+      {FINGERS.map((n, i) => (
+        <div key={n} className="teach-bend">
+          <span>{n}</span>
+          <span className="bar"><i style={{ width: `${(f?.[i] ?? 0) * 100}%` }} /></span>
+          <span className="mono">{f ? Math.round(f[i] * 90) : '–'}°</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** The dark recording bar with its Threshold Ring: how long the hand has been held still. */
+function RecBar({ live, n, target, done }: { live: React.RefObject<LiveRef>; n: number; target: number; done: boolean }) {
+  const [hold, setHold] = useState(0);
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      const l = live.current;
+      setHold(l?.busy ? Math.round((l.holdProgress ?? 0) * 20) / 20 : 0);
+    }, 80);
+    return () => window.clearInterval(id);
+  }, [live]);
+  return (
+    <div className="teach-rec">
+      <span className="on-alarm-ring">
+        <Ring size={76} value={done ? 1 : hold} threshold={1} stroke={8}>
+          <span className="mono text-[15px]">{done ? '✓' : `${n}/${target}`}</span>
+        </Ring>
+      </span>
+      <span className="min-w-0">
+        <b>{done ? 'All samples recorded' : `Recording sample ${n} of ${target}`}</b>
+        <span>{done ? 'Check the quality, then save.' : 'Make the sign the way that is comfortable, then hold it still or relax.'}</span>
+      </span>
+    </div>
+  );
+}
+
+/** A tiny line of the sample: how bent the hand was through the movement. */
+function SampleLine({ seq }: { seq: Seq }) {
+  const ys = seq.map((f) => f.slice(0, 5).reduce((a, b) => a + b, 0) / 5);
+  const pts = ys.map((v, i) => `${(i / Math.max(1, ys.length - 1)) * 200},${26 - Math.max(0, Math.min(1, v)) * 22}`).join(' ');
+  return (
+    <svg viewBox="0 0 200 28" className="h-7 min-w-0 flex-1" aria-hidden>
+      <polyline points={pts} fill="none" stroke="var(--ink-2)" strokeWidth="1.5" />
+    </svg>
   );
 }

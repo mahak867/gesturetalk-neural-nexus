@@ -10,16 +10,16 @@ import { useApp } from '../hooks/useApp';
 import { useGlove } from '../hooks/useGlove';
 import {
   accuracyLevel, applyGazeModel, BlinkSelect, calibrationTargets, CHECK_TARGETS, checkError, DriftCorrector, Dwell,
-  fitGazeModel, headGain, isGazeModel, modelError, OneEuro2D, robustMean, snapReach, snapTarget, type GazeModel, type P2,
-  type Target,
+  fitGazeModel, fitLookFusion, headGain, isGazeModel, Median3, modelError, OneEuro2D, recentre, robustMean, snapReach,
+  snapTarget, type GazeModel, type P2, type Target,
 } from '../lib/gaze';
 import type { FaceObservation } from '../lib/cameraSource';
 import type { GazeSelect } from '../lib/settings';
 import { load, save } from '../lib/storage';
 import { Icon } from './Icon';
 
-// v2: head-decoupled model. Older saved models are ignored, so calibration runs once more.
-const MODEL_KEY = 'gt.gazeModel.v2';
+// v3: adds the eyeLook blending. Older saved models are ignored, so calibration runs once more.
+const MODEL_KEY = 'gt.gazeModel.v3';
 const CALIBRATE_EVENT = 'gt:gaze-calibrate';
 
 /** Ask the gaze layer to (re)run calibration, e.g. from Settings. */
@@ -34,6 +34,7 @@ export function GazeLayer() {
   const [model, setModel] = useState<GazeModel | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [calibrating, setCalibrating] = useState(false);
+  const [centring, setCentring] = useState(false);
 
   useEffect(() => {
     /* eslint-disable react-hooks/set-state-in-effect -- read device storage after hydration */
@@ -62,7 +63,28 @@ export function GazeLayer() {
       />
     );
   }
-  return <GazePointer model={model} onRecalibrate={() => setCalibrating(true)} onStop={() => setSettings({ gaze: false })} />;
+  if (centring) {
+    return (
+      <GazeRecentre
+        model={model}
+        onDone={(m) => {
+          save(MODEL_KEY, m);
+          setModel(m);
+          setCentring(false);
+        }}
+        onRecalibrate={() => { setCentring(false); setCalibrating(true); }}
+        onCancel={() => setCentring(false)}
+      />
+    );
+  }
+  return (
+    <GazePointer
+      model={model}
+      onRecentre={() => setCentring(true)}
+      onRecalibrate={() => setCalibrating(true)}
+      onStop={() => setSettings({ gaze: false })}
+    />
+  );
 }
 
 interface Hit { t: Target; el: HTMLElement }
@@ -104,8 +126,9 @@ const CIRC = 2 * Math.PI * R;
  * dwell and blink logic, and the caller shows its own status). `select` overrides the
  * dwell / blink setting.
  */
-export function GazePointer({ model, onRecalibrate, onStop, source, select }: {
+export function GazePointer({ model, onRecentre, onRecalibrate, onStop, source, select }: {
   model: GazeModel;
+  onRecentre?: () => void;
   onRecalibrate?: () => void;
   onStop?: () => void;
   source?: (fn: (o: FaceObservation) => void) => () => void;
@@ -128,6 +151,8 @@ export function GazePointer({ model, onRecalibrate, onStop, source, select }: {
   useEffect(() => {
     // Filter in 0..1 screen units: ~0.6 Hz cut-off at rest, opening up quickly during a saccade.
     const smooth = new OneEuro2D(0.6, 1.2);
+    // Drops one-frame tracking glitches before smoothing.
+    const median = new Median3();
     const dwell = new Dwell(cfg.current.gazeDwellMs);
     const blink = new BlinkSelect(cfg.current.gazeBlinkMs);
     // Each choice made with the eyes nudges out slow drift (the head settling, the camera shifting).
@@ -195,6 +220,7 @@ export function GazePointer({ model, onRecalibrate, onStop, source, select }: {
         point = null;
         blink.reset();
         smooth.reset();
+        median.reset();
         current = null;
         dwell.update(null, o.t);
         draw(null, 0);
@@ -203,7 +229,7 @@ export function GazePointer({ model, onRecalibrate, onStop, source, select }: {
       const b = blink.update(o.blink, o.t);
       // While the eyes are shut the iris reading is meaningless: hold the pointer still.
       if (!b.closed) {
-        const raw = drift.apply(applyGazeModel(model, o.features));
+        const raw = median.filter(drift.apply(applyGazeModel(model, o.features)));
         point = smooth.filter({ x: Math.min(1.05, Math.max(-0.05, raw.x)), y: Math.min(1.05, Math.max(-0.05, raw.y)) }, o.t);
         const px = { x: point.x * window.innerWidth, y: point.y * window.innerHeight };
         // Snap from further away when the measured error is larger, and on boards of big tiles.
@@ -258,6 +284,7 @@ export function GazePointer({ model, onRecalibrate, onStop, source, select }: {
             : hi ? 'आँखें नहीं दिख रहीं' : 'Can’t see your eyes'}
         </span>
         <span className={`hidden pr-1 sm:inline ${level === 'poor' ? 'text-[var(--alarm-ink)]' : 'text-[var(--muted)]'}`}>{levelText}</span>
+        {onRecentre && <button type="button" className="pill py-1.5" onClick={onRecentre} title={hi ? 'एक बिंदु देखकर पॉइंटर को फिर से बीच में लाएँ' : 'Look at one dot to line the pointer up again'}>{hi ? 'केंद्र ठीक करें' : 'Re-centre'}</button>}
         {onRecalibrate && <button type="button" className="pill py-1.5" onClick={onRecalibrate}>{hi ? 'फिर से सेट करें' : 'Recalibrate'}</button>}
         {onStop && <button type="button" className="pill py-1.5" onClick={onStop} aria-label="Stop look to choose"><Icon name="x" /></button>}
       </div>}
@@ -327,6 +354,7 @@ function GazeCalibration({ points, onDone, onCancel }: { points: 5 | 9; onDone: 
 
   useEffect(() => {
     const smooth = new OneEuro2D(0.6, 1.2);
+    const median = new Median3();
     return subscribeFace((o) => {
       setSeen(!!o.features);
       const step = steps[idxRef.current];
@@ -340,10 +368,10 @@ function GazeCalibration({ points, onDone, onCancel }: { points: 5 | 9; onDone: 
       const show = m && o.features && o.blink < BLINK_SKIP && (phase === 'result' || (phase === 'run' && step?.kind === 'check'));
       if (!show) {
         el.style.opacity = '0';
-        if (!o.features) smooth.reset();
+        if (!o.features) { smooth.reset(); median.reset(); }
         return;
       }
-      const raw = applyGazeModel(m, o.features!);
+      const raw = median.filter(applyGazeModel(m, o.features!));
       const p = smooth.filter({ x: Math.min(1, Math.max(0, raw.x)), y: Math.min(1, Math.max(0, raw.y)) }, o.t);
       el.style.opacity = '1';
       el.style.transform = `translate(${p.x * window.innerWidth}px, ${p.y * window.innerHeight}px)`;
@@ -354,12 +382,12 @@ function GazeCalibration({ points, onDone, onCancel }: { points: 5 | 9; onDone: 
     if (phase !== 'run') return;
     const dotSteps = () => steps.map((s, i) => ({ s, i })).filter((x) => x.s.kind === 'dot');
     const checkSteps = () => steps.map((s, i) => ({ s, i })).filter((x) => x.s.kind === 'check');
-    const fit = (extra: { f: number[]; t: P2 }[], gain: { kx: number; ky: number }) => {
-      const pts = [
-        ...dotSteps().filter(({ i }) => samples.current[i].length >= 3).map(({ s, i }) => ({ f: robustMean(samples.current[i]), t: s.t })),
-        ...extra,
-      ];
-      return pts.length >= 4 ? fitGazeModel(pts.map((p) => p.f), pts.map((p) => p.t), gain) : null;
+    const fit = (extra: { samples: number[][]; t: P2 }[], gain: { kx: number; ky: number }) => {
+      const pts = [...dotSteps().map(({ s, i }) => ({ samples: samples.current[i], t: s.t })), ...extra].filter((p) => p.samples.length >= 3);
+      if (pts.length < 4) return null;
+      // How much to trust the eyeLook scores against the iris, from the spread at each dot.
+      const fuse = fitLookFusion(pts.map((p) => p.samples));
+      return fitGazeModel(pts.map((p) => robustMean(p.samples)), pts.map((p) => p.t), { ...gain, fuse });
     };
     const finish = (r: CalResult) => {
       window.clearInterval(id);
@@ -385,7 +413,7 @@ function GazeCalibration({ points, onDone, onCancel }: { points: 5 | 9; onDone: 
         const checks = checkSteps().map(({ s, i }) => ({ samples: samples.current[i], t: s.t }));
         const error = checkError(m, checks, window.innerWidth / window.innerHeight);
         // Measure on the check dots first, then learn from them too: the final map uses every dot.
-        const all = fit(checks.filter((c) => c.samples.length >= 3).map((c) => ({ f: robustMean(c.samples), t: c.t })), { kx: m.kx, ky: m.ky });
+        const all = fit(checks, { kx: m.kx, ky: m.ky });
         const final = all ?? m;
         return finish({ model: { ...final, error }, error, headMeasured: headRef.current });
       }
@@ -495,6 +523,78 @@ function GazeCalibration({ points, onDone, onCancel }: { points: 5 | 9; onDone: 
               <button type="button" className="key key--accent w-full py-4" onClick={begin}>{hi ? 'फिर से करें' : 'Try again'}</button>
             </>
           )}
+          <button type="button" className="key key--ghost w-full py-3" onClick={onCancel}>{hi ? 'रद्द करें' : 'Cancel'}</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const CENTRE: P2 = { x: 0.5, y: 0.5 };
+
+/**
+ * Quick re-centre: one dot in the middle for about 2 seconds. Shifts the saved map so the
+ * pointer lines up again after the camera, screen or bed has moved, without a full calibration.
+ */
+function GazeRecentre({ model, onDone, onRecalibrate, onCancel }: {
+  model: GazeModel;
+  onDone: (m: GazeModel) => void;
+  onRecalibrate: () => void;
+  onCancel: () => void;
+}) {
+  const { settings } = useApp();
+  const { subscribeFace } = useGlove();
+  const [failed, setFailed] = useState(false);
+  const [seen, setSeen] = useState(true);
+  const done = useRef(onDone);
+  useEffect(() => { done.current = onDone; }, [onDone]);
+  const hi = settings.lang === 'hi';
+
+  useEffect(() => {
+    if (failed) return;
+    const samples: number[][] = [];
+    const start = performance.now();
+    const unsubscribe = subscribeFace((o) => {
+      setSeen(!!o.features);
+      if (o.features && o.blink < BLINK_SKIP && o.t - start >= SETTLE_MS) samples.push(o.features);
+    });
+    const id = window.setInterval(() => {
+      const el = performance.now() - start;
+      if (!((el >= SETTLE_MS + COLLECT_MS && samples.length >= MIN_SAMPLES) || el >= MAX_MS)) return;
+      window.clearInterval(id);
+      const m = recentre(model, samples, CENTRE);
+      if (m) done.current(m);
+      else setFailed(true);
+    }, 100);
+    return () => { unsubscribe(); window.clearInterval(id); };
+  }, [failed, model, subscribeFace]);
+
+  return (
+    <div data-gaze-ui role="dialog" aria-modal="true" aria-label="Re-centre eye pointing" className="overlay fixed inset-0 z-[70] bg-[var(--bg)]">
+      {!failed ? (
+        <>
+          <span
+            aria-hidden
+            className="gaze-dot absolute h-9 w-9 rounded-full border-[6px] border-[var(--accent)] bg-[var(--focus)]"
+            style={{ left: `${CENTRE.x * 100}%`, top: `${CENTRE.y * 100}%`, ['--dot-ms' as string]: `${SETTLE_MS + COLLECT_MS}ms` }}
+          />
+          <p role="status" className="absolute inset-x-0 top-[max(1rem,env(safe-area-inset-top))] mx-auto max-w-xl px-6 text-center text-[0.95em] text-[var(--muted)]">
+            {!seen
+              ? hi ? 'आँखें नहीं दिख रहीं — कैमरे की ओर देखें' : 'Can’t see your eyes — face the camera'
+              : hi ? 'बिंदु को देखते रहें' : 'Keep looking at the dot'}
+          </p>
+        </>
+      ) : (
+        <div className="mx-auto flex h-full max-w-md flex-col items-center justify-center gap-4 p-6 text-center">
+          <Icon name="eye" className="text-[3rem] text-[var(--accent)]" />
+          <h2 className="text-[1.5em] font-bold">{hi ? 'केंद्र ठीक नहीं हो सका' : 'Couldn’t re-centre'}</h2>
+          <p className="text-[var(--muted)]">
+            {hi
+              ? 'आँखें बिंदु पर नहीं टिकीं, या पॉइंटर बहुत दूर था। फिर से करें, या पूरा सेटअप दोबारा करें।'
+              : 'The eyes didn’t stay on the dot, or the pointer was too far off. Try again, or calibrate fully.'}
+          </p>
+          <button type="button" className="key key--accent w-full py-4 text-[1.1em]" onClick={() => setFailed(false)}>{hi ? 'फिर से करें' : 'Try again'}</button>
+          <button type="button" className="key w-full py-3" onClick={onRecalibrate}>{hi ? 'फिर से सेट करें' : 'Calibrate fully'}</button>
           <button type="button" className="key key--ghost w-full py-3" onClick={onCancel}>{hi ? 'रद्द करें' : 'Cancel'}</button>
         </div>
       )}

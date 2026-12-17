@@ -2,14 +2,17 @@
 
 import { useState } from 'react';
 import { useApp } from '../hooks/useApp';
-import { BODY_PARTS, PAIN_LEVELS, painSentence, pick } from '../lib/vocab';
+import { bodyPainSentence, regionLabel, type RegionId } from '../lib/bodymap/regions';
+import { PAIN_LEVELS, painSentence, pick } from '../lib/vocab';
+import { BodyMap } from './BodyMap';
 import { Key } from './Key';
 
 /** Two steps: where (optional), then how much. Faces + numbers (Wong-Baker style). */
 export function PainBoard() {
-  const { settings, say } = useApp();
-  const [part, setPart] = useState<string | undefined>();
-  const partName = BODY_PARTS.find((b) => b.id === part)?.text[settings.lang];
+  const { settings, say, allowActivation } = useApp();
+  const [part, setPart] = useState<RegionId | undefined>();
+  const [earlier, setEarlier] = useState<RegionId | undefined>();
+  const partName = part && regionLabel(part, settings.lang);
 
   return (
     <div className="flex flex-col gap-5">
@@ -19,20 +22,17 @@ export function PainBoard() {
           {pick(settings.lang, { en: 'Where does it hurt?', hi: 'दर्द कहाँ है?', ta: 'வலி எங்கே?' })}
           <span className="text-[0.8em] font-normal text-[var(--muted)]">{pick(settings.lang, { en: 'optional', hi: 'वैकल्पिक', ta: 'விருப்பம்' })}</span>
         </h2>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {BODY_PARTS.map((b) => (
-            <Key
-              key={b.id}
-              label={b.text[settings.lang]}
-              pressed={part === b.id}
-              variant={part === b.id ? 'selected' : 'tint-pain'}
-              className="py-4 text-[1.02em] capitalize"
-              onActivate={() => setPart((p) => (p === b.id ? undefined : b.id))}
-            >
-              {b.text[settings.lang]}
-            </Key>
-          ))}
-        </div>
+        <BodyMap
+          lang={settings.lang}
+          selected={part ? [part] : []}
+          previous={earlier ? [earlier] : []}
+          dwellMs={settings.activation === 'dwell' ? settings.dwellMs : undefined}
+          onSelect={(id) => {
+            if (!allowActivation()) return;
+            navigator.vibrate?.(25);
+            setPart((p) => (p === id ? undefined : id));
+          }}
+        />
       </section>
       <section>
         <h2 className="mb-2 flex items-baseline gap-2 text-[1.05em] font-bold">
@@ -48,8 +48,9 @@ export function PainBoard() {
               variant={l.level >= 6 ? 'urgent' : 'default'}
               className="flex flex-col items-center gap-1 px-1 py-3"
               onActivate={() => {
-                const s = painSentence(settings.lang, l.level, part);
+                const s = part ? bodyPainSentence(settings.lang, l.level, part) : painSentence(settings.lang, l.level);
                 say(s.text, { urgent: s.urgent });
+                if (part) setEarlier(part);
                 setPart(undefined);
               }}
             >

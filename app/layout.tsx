@@ -1,4 +1,11 @@
 import type { Metadata, Viewport } from 'next';
+// Self-hosted variable fonts (SIL Open Font License; see README credits). Anek has width and
+// weight axes ("standard"); Hanken Grotesk and JetBrains Mono use weight only.
+import '@fontsource-variable/anek-latin/standard.css';
+import '@fontsource-variable/anek-tamil/standard.css';
+import '@fontsource-variable/anek-devanagari/standard.css';
+import '@fontsource-variable/hanken-grotesk';
+import '@fontsource-variable/jetbrains-mono';
 import './globals.css';
 import { RegisterSW } from './components/RegisterSW';
 
@@ -15,8 +22,7 @@ export const viewport: Viewport = {
   viewportFit: 'cover',
   interactiveWidget: 'resizes-content',
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#f4f3ef' },
-    { media: '(prefers-color-scheme: dark)', color: '#0f1113' },
+    { color: '#f2eee5' },
   ],
 };
 

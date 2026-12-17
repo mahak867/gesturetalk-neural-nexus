@@ -4,7 +4,10 @@
 //
 //  1. Features: where each iris sits inside its eye, from the iris centre and rim points of
 //     MediaPipe FaceLandmarker's 478-point mesh, relative to the eye corners, in the picture's
-//     own axes; both eyes averaged. Plus lid opening, head turn and head position.
+//     own axes; both eyes combined, the eye that looks bigger in the picture counting more
+//     (its reading is less noisy). Plus lid opening, head turn and head position, and
+//     MediaPipe's eyeLook blendshape scores, which calibration can blend into the iris
+//     reading (they help most up/down, where the iris moves least).
 //  2. Head-decoupled gaze: eye turn + head turn give a gaze ray from the head's position;
 //     where it meets the camera's plane is the gaze point (planePoint). Moving the head while
 //     looking at one spot leaves that point still. A short head check in calibration measures
@@ -12,8 +15,9 @@
 //  3. Calibration: 5 or 9 dots, several frames per dot after a settle delay, robust mean per
 //     dot (outliers dropped by median absolute deviation), then a ridge-regularised
 //     least-squares affine or second-order polynomial map, chosen by leave-one-out error.
-//     Four check dots then measure the real accuracy.
-//  4. Smoothing: One Euro filter (Casiez, Roussel & Vogel, CHI 2012) — steady when the
+//     Four check dots then measure the real accuracy. A one-dot re-centre fixes an offset
+//     later (camera or screen moved) without a full calibration.
+//  4. Smoothing: a 3-frame median drops one-frame tracking glitches, then a One Euro filter (Casiez, Roussel & Vogel, CHI 2012) — steady when the
 //     eyes rest, quick when they jump.
 //  5. Snapping: the pointer jumps to the nearest large button within a reach that grows
 //     with the measured error, and each confident choice nudges out slow drift
@@ -118,17 +122,35 @@ export interface EyeReading {
 export function eyeReading(lm: P3[], aspect = 4 / 3): EyeReading | null {
   if (lm.length < 478) return null;
   const sq = (p: P2): P2 => ({ x: p.x * aspect, y: p.y });
-  let h = 0, v = 0, open = 0;
+  let h = 0, v = 0, open = 0, sum = 0;
   for (const [k, iris] of [[EYE.a, IRIS.a], [EYE.b, IRIS.b]] as const) {
     const l = sq(lm[k.cornerL]), r = sq(lm[k.cornerR]);
     const c = sq(irisCentre(lm, iris));
     const w = d2(l, r);
     if (w < 1e-9) return null;
-    h += (c.x - (l.x + r.x) / 2) / w;
-    v += (c.y - (l.y + r.y) / 2) / w;
-    open += d2(sq(lm[k.top]), sq(lm[k.bottom])) / w;
+    // Landmark jitter is about the same in pixels for both eyes, so in eye widths it grows
+    // as 1 / width. Weight each eye by width² (inverse variance): when the head is turned,
+    // the far, narrower eye counts less. Equal eyes give the plain average.
+    const wt = w * w;
+    h += wt * (c.x - (l.x + r.x) / 2) / w;
+    v += wt * (c.y - (l.y + r.y) / 2) / w;
+    open += wt * d2(sq(lm[k.top]), sq(lm[k.bottom])) / w;
+    sum += wt;
   }
-  return { h: h / 2, v: v / 2, open: open / 2 };
+  return { h: h / sum, v: v / sum, open: open / sum };
+}
+
+/**
+ * MediaPipe's eyeLook blendshape scores as one reading per axis: eye turn towards one side
+ * (h) and downwards (v), averaged over both eyes, 0 when the scores are missing. Which way
+ * "Left" points doesn't matter: calibration learns the sign and scale.
+ */
+export function lookScores(s: Record<string, number>): { h: number; v: number } {
+  const g = (k: string) => (typeof s[k] === 'number' ? s[k] : 0);
+  return {
+    h: (g('eyeLookOutLeft') - g('eyeLookInLeft') + g('eyeLookInRight') - g('eyeLookOutRight')) / 2,
+    v: (g('eyeLookDownLeft') + g('eyeLookDownRight') - g('eyeLookUpLeft') - g('eyeLookUpRight')) / 2,
+  };
 }
 
 export interface HeadPose {
@@ -157,13 +179,13 @@ export function headPose(m: ArrayLike<number> | null | undefined): HeadPose {
 }
 
 /** Feature positions in a GazeFeatures vector. */
-export const F = { h: 0, v: 1, yaw: 2, pitch: 3, tx: 4, ty: 5, tz: 6, open: 7 } as const;
+export const F = { h: 0, v: 1, yaw: 2, pitch: 3, tx: 4, ty: 5, tz: 6, open: 7, lookH: 8, lookV: 9 } as const;
 
-/** One camera frame's gaze reading: [h, v, yaw, pitch, tx, ty, tz, open] (see F). */
-export type GazeFeatures = [number, number, number, number, number, number, number, number];
+/** One camera frame's gaze reading: [h, v, yaw, pitch, tx, ty, tz, open, lookH, lookV] (see F). */
+export type GazeFeatures = [number, number, number, number, number, number, number, number, number, number];
 
-export function gazeFeatures(eye: EyeReading, head: HeadPose = NO_HEAD): GazeFeatures {
-  return [eye.h, eye.v, head.yaw, head.pitch, head.tx, head.ty, head.tz, eye.open];
+export function gazeFeatures(eye: EyeReading, head: HeadPose = NO_HEAD, look = { h: 0, v: 0 }): GazeFeatures {
+  return [eye.h, eye.v, head.yaw, head.pitch, head.tx, head.ty, head.tz, eye.open, look.h, look.v];
 }
 
 // ---------------------------------------------------------------- head-decoupled gaze
@@ -199,6 +221,9 @@ export function planePoint(f: readonly number[], kx = 1, ky = 1): P2 {
 
 /** Typical laptop screen just below the camera (cm), for the forward model below. */
 const SCREEN = { w: 30, h: 19, top: 1 };
+/** Eye-look score per radian of eye turn in the forward model (a guess; calibration learns the real one). */
+const LOOK = { h: 1.5, v: 2 };
+const clamp1 = (x: number) => Math.max(-1, Math.min(1, x));
 
 /**
  * Forward model: the reading the camera would give for someone looking at screen point p
@@ -214,7 +239,7 @@ export function forwardGaze(p: P2, head: Partial<HeadPose> = {}, kh = K_H, kv = 
   const gx = Math.atan((sx - hd.tx) / dz);
   const gy = Math.atan(-(sy - hd.ty) / dz);
   const ex = gx - hd.yaw, ey = gy - hd.pitch;
-  return [kh * ex, kv * ey, hd.yaw, hd.pitch, hd.tx, hd.ty, hd.tz, 0.3 - 0.25 * ey];
+  return [kh * ex, kv * ey, hd.yaw, hd.pitch, hd.tx, hd.ty, hd.tz, 0.3 - 0.25 * ey, clamp1(LOOK.h * ex), clamp1(LOOK.v * ey)];
 }
 
 // ---------------------------------------------------------------- calibration
@@ -288,8 +313,71 @@ export function ridgeSolve(X: number[][], y: number[], pen: number[]): number[] 
   return solve(A, b);
 }
 
+/**
+ * How an eyeLook score is blended into one iris axis: the score is mapped into iris units
+ * (eye ≈ a + b · look) and given weight w (0 = iris only, 1 = score only).
+ */
+export interface LookFuse { a: number; b: number; w: number }
+export interface LookFusion { h: LookFuse; v: LookFuse }
+
+export const NO_FUSE: LookFuse = { a: 0, b: 0, w: 0 };
+export const NO_FUSION: LookFusion = { h: NO_FUSE, v: NO_FUSE };
+
+/** Robust variance: (1.4826 × median absolute deviation)². */
+function robustVar(xs: number[]): number {
+  const m = median(xs);
+  return (1.4826 * median(xs.map((x) => Math.abs(x - m)))) ** 2;
+}
+
+function fuseAxis(dots: number[][][], ei: number, li: number): LookFuse {
+  const use = dots.filter((s) => s.length >= 3);
+  if (use.length < 4) return NO_FUSE;
+  const st = use.map((s) => {
+    const rows = s.map((f) => [f[ei], f[li] ?? 0]);
+    const m = robustMean(rows);
+    return { e: m[0], l: m[1], ve: robustVar(rows.map((r) => r[0])), vl: robustVar(rows.map((r) => r[1])) };
+  });
+  const n = st.length;
+  const avg = (g: (x: (typeof st)[0]) => number) => st.reduce((a, x) => a + g(x), 0) / n;
+  const me = avg((x) => x.e), ml = avg((x) => x.l);
+  const sll = st.reduce((a, x) => a + (x.l - ml) ** 2, 0);
+  const sst = st.reduce((a, x) => a + (x.e - me) ** 2, 0);
+  if (sll < 1e-8 || sst < 1e-12) return NO_FUSE;
+  // Map the score into iris units across the dots.
+  const b = st.reduce((a, x) => a + (x.l - ml) * (x.e - me), 0) / sll;
+  const a = me - b * ml;
+  const ssr = st.reduce((s, x) => s + (x.e - a - b * x.l) ** 2, 0);
+  // The score must clearly follow the eye across the dots, or it is left out.
+  if (1 - ssr / sst < 0.5) return NO_FUSE;
+  // Inverse-variance weight. Frame noise of each reading comes from the spread within a dot;
+  // the score's disagreement with the iris across dots counts against it too.
+  const ve = avg((x) => x.ve);
+  const vl = b * b * avg((x) => x.vl) + ssr / Math.max(1, n - 2);
+  const w = ve + vl > 1e-12 ? ve / (ve + vl) : 0;
+  return { a, b, w };
+}
+
+/**
+ * Learn how much to trust the eyeLook scores against the iris, per axis, from the frames
+ * taken at each calibration dot (one array of frames per dot). A score that doesn't follow
+ * the eye, or is missing, gets weight 0.
+ */
+export function fitLookFusion(dots: number[][][]): LookFusion {
+  return { h: fuseAxis(dots, F.h, F.lookH), v: fuseAxis(dots, F.v, F.lookV) };
+}
+
+const mix = (e: number, l: number | undefined, u: LookFuse) => (u.w ? (1 - u.w) * e + u.w * (u.a + u.b * (l ?? 0)) : e);
+
+/** The features with the eyeLook scores blended into the iris reading. */
+export function fusedFeatures(f: readonly number[], fuse: LookFusion): number[] {
+  const g = [...f];
+  g[F.h] = mix(f[F.h], f[F.lookH], fuse.h);
+  g[F.v] = mix(f[F.v], f[F.lookV], fuse.v);
+  return g;
+}
+
 export interface GazeModel {
-  version: 2;
+  version: 3;
   /** Measured eye gain against the K_H / K_V priors (1 = prior). */
   kx: number;
   ky: number;
@@ -297,6 +385,8 @@ export interface GazeModel {
   order: 1 | 2;
   /** Whether lid opening is used for up/down. */
   lid: boolean;
+  /** How the eyeLook scores are blended into the iris reading. */
+  fuse: LookFusion;
   /** Standardisation of [plane x, plane y, lid opening]. */
   mean: number[];
   std: number[];
@@ -327,8 +417,8 @@ function penalties(order: 1 | 2, lid: boolean, lambda: number): number[] {
   return p;
 }
 
-const inputsOf = (f: readonly number[], kx: number, ky: number) => {
-  const p = planePoint(f, kx, ky);
+const inputsOf = (f: readonly number[], kx: number, ky: number, fuse: LookFusion) => {
+  const p = planePoint(fusedFeatures(f, fuse), kx, ky);
   return [p.x, p.y, f[F.open] ?? 0];
 };
 
@@ -342,6 +432,8 @@ export interface FitOptions {
   order?: 1 | 2 | 'auto';
   /** Use lid opening, or 'auto' to pick by leave-one-out error. */
   lid?: boolean | 'auto';
+  /** eyeLook blending from fitLookFusion (default: iris only). */
+  fuse?: LookFusion;
 }
 
 function fitFixed(inputs: number[][], targets: P2[], order: 1 | 2, lid: boolean, lambda: number) {
@@ -384,8 +476,8 @@ function looError(inputs: number[][], targets: P2[], order: 1 | 2, lid: boolean,
 export function fitGazeModel(features: number[][], targets: P2[], opts: FitOptions = {}): GazeModel | null {
   const n = features.length;
   if (n < 3 || n !== targets.length) return null;
-  const { lambda = 0.01, kx = 1, ky = 1 } = opts;
-  const inputs = features.map((f) => inputsOf(f, kx, ky));
+  const { lambda = 0.01, kx = 1, ky = 1, fuse = NO_FUSION } = opts;
+  const inputs = features.map((f) => inputsOf(f, kx, ky, fuse));
   const lidSpread = Math.sqrt(inputs.reduce((s, f, _, a) => s + (f[2] - a.reduce((t, g) => t + g[2], 0) / n) ** 2, 0) / n);
   const orders: (1 | 2)[] = opts.order === 1 || opts.order === 2 ? [opts.order] : n >= 7 ? [1, 2] : [1];
   const lids: boolean[] = typeof opts.lid === 'boolean' ? [opts.lid] : lidSpread > 0.003 && n >= 5 ? [false, true] : [false];
@@ -399,7 +491,7 @@ export function fitGazeModel(features: number[][], targets: P2[], opts: FitOptio
   }
   const m = fitFixed(inputs, targets, best.order, best.lid, lambda);
   if (!m) return null;
-  const model: GazeModel = { version: 2, kx, ky, order: best.order, lid: best.lid, ...m, rms: 0, loo: Number.isFinite(bestLoo) ? bestLoo : 0, error: null };
+  const model: GazeModel = { version: 3, kx, ky, order: best.order, lid: best.lid, fuse, ...m, rms: 0, loo: Number.isFinite(bestLoo) ? bestLoo : 0, error: null };
   const se = features.reduce((s, f, i) => {
     const p = applyGazeModel(model, f);
     return s + (p.x - targets[i].x) ** 2 + (p.y - targets[i].y) ** 2;
@@ -410,14 +502,19 @@ export function fitGazeModel(features: number[][], targets: P2[], opts: FitOptio
 }
 
 export function applyGazeModel(m: GazeModel, f: readonly number[]): P2 {
-  return predict(m, inputsOf(f, m.kx, m.ky), m.order, m.lid);
+  return predict(m, inputsOf(f, m.kx, m.ky, m.fuse), m.order, m.lid);
 }
 
 export function isGazeModel(v: unknown): v is GazeModel {
   const m = v as GazeModel;
   const num = (x: unknown) => typeof x === 'number' && Number.isFinite(x);
   const nums = (a: unknown) => Array.isArray(a) && a.every(num);
-  if (!m || m.version !== 2 || (m.order !== 1 && m.order !== 2) || typeof m.lid !== 'boolean') return false;
+  const fuse = (u: unknown) => {
+    const x = u as LookFuse;
+    return !!x && num(x.a) && num(x.b) && num(x.w) && x.w >= 0 && x.w <= 1;
+  };
+  if (!m || m.version !== 3 || (m.order !== 1 && m.order !== 2) || typeof m.lid !== 'boolean') return false;
+  if (!m.fuse || !fuse(m.fuse.h) || !fuse(m.fuse.v)) return false;
   const k = designRow([0, 0, 0], m.order, m.lid).length;
   return num(m.kx) && num(m.ky) && nums(m.mean) && nums(m.std) && m.mean.length === 3 && m.std.length === 3 &&
     nums(m.wx) && nums(m.wy) && m.wx.length === k && m.wy.length === k && num(m.rms) && num(m.loo) &&
@@ -464,6 +561,22 @@ export function checkError(model: GazeModel, points: { samples: number[][]; t: P
     return Math.hypot(q.x - p.t.x, (q.y - p.t.y) / aspect);
   });
   return errs.length ? errs.reduce((a, b) => a + b, 0) / errs.length : null;
+}
+
+/**
+ * Quick re-centre: the person looks at one dot (`samples` are that dot's frames) and the map
+ * is shifted so the reading lands on it. Fixes an offset, such as a nudged camera or a laptop
+ * lid at a new angle, without a full calibration. Null with too few frames, or when the shift
+ * is so large that the eyes were probably elsewhere.
+ */
+export function recentre(m: GazeModel, samples: number[][], t: P2, maxShift = 0.25): GazeModel | null {
+  if (samples.length < 5) return null;
+  const p = applyGazeModel(m, robustMean(samples));
+  const dx = t.x - p.x, dy = t.y - p.y;
+  if (!Number.isFinite(dx) || !Number.isFinite(dy) || Math.hypot(dx, dy) > maxShift) return null;
+  // The bias is the last weight: adding to it moves every point by the same amount.
+  const k = m.wx.length - 1;
+  return { ...m, wx: m.wx.map((w, i) => (i === k ? w + dx : w)), wy: m.wy.map((w, i) => (i === k ? w + dy : w)) };
 }
 
 /** Plain-language calibration quality from RMS error (0..1 screen units). */
@@ -520,6 +633,23 @@ export class OneEuro2D {
   }
   filter(p: P2, tMs: number): P2 { return { x: this.fx.filter(p.x, tMs), y: this.fy.filter(p.y, tMs) }; }
   reset() { this.fx.reset(); this.fy.reset(); }
+}
+
+/**
+ * Median of the last three points, per axis: drops a one-frame tracking glitch completely,
+ * which a One Euro filter would partly follow, for one frame of delay on a real jump.
+ */
+export class Median3 {
+  private ps: P2[] = [];
+  filter(p: P2): P2 {
+    this.ps.push(p);
+    if (this.ps.length > 3) this.ps.shift();
+    if (this.ps.length < 3) return p;
+    const [a, b, c] = this.ps;
+    const mid = (x: number, y: number, z: number) => Math.max(Math.min(x, y), Math.min(Math.max(x, y), z));
+    return { x: mid(a.x, b.x, c.x), y: mid(a.y, b.y, c.y) };
+  }
+  reset() { this.ps = []; }
 }
 
 /** Exponential moving average, kept for comparison with Project Iris's smoothing. */

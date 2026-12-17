@@ -4,7 +4,7 @@
 
 import { faceToFrame, handToFrame, Upsampler, yawPitchFromMatrix, type CameraMode, type Point } from './camera';
 import type { Frame } from './sensors';
-import { blinkAmount, eyeReading, gazeFeatures, headPose, meshEAR, OneEuro, type GazeFeatures } from './gaze';
+import { blinkAmount, eyeReading, gazeFeatures, headPose, lookScores, meshEAR, OneEuro, type GazeFeatures } from './gaze';
 import { handMotion, lumaOf, type HandStats } from './cameraCoach';
 
 /** Per camera frame in face mode: gaze features (null without iris points) and how closed the eyes are. */
@@ -147,7 +147,7 @@ export async function startCamera(
               const lm = r.faceLandmarks?.[0] ?? [];
               const aspect = video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : 4 / 3;
               const eye = eyeReading(lm, aspect);
-              onFace({ t: now, features: eye ? gazeFeatures(eye, headPose(m)) : null, blink: blinkAmount(scores, meshEAR(lm)) });
+              onFace({ t: now, features: eye ? gazeFeatures(eye, headPose(m), lookScores(scores)) : null, blink: blinkAmount(scores, meshEAR(lm)) });
             }
           } else {
             onFace?.({ t: now, features: null, blink: 0 });

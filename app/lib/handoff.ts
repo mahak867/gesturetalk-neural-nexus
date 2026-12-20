@@ -7,6 +7,7 @@
 import type { WardEntry } from './wardLog';
 import type { SignLog } from './drift';
 import { signTrend } from './drift';
+import { ALARM_ESCALATE_MS, alarmLine, alarmStats, formatWait } from './alarm';
 
 export interface SaidItem { text: string; at: number; urgent?: boolean }
 export interface BedInfo { unit: string; bed: string; name: string; age: string; notes: string; nurse: string }
@@ -32,7 +33,7 @@ export interface Handoff {
   background: string[];
   assessment: string[];
   recommendation: string[];
-  counts: { said: number; help: number; pain: number; painCues: number; attention: number; fatigue: number; harderSigns: number };
+  counts: { said: number; help: number; pain: number; painCues: number; attention: number; fatigue: number; harderSigns: number; alarms: number };
 }
 
 export const HANDOFF_PERIODS = [8, 12, 24] as const;
@@ -78,6 +79,7 @@ export function buildHandoff(input: HandoffInput): Handoff {
   const cues = ward.filter((e): e is Extract<WardEntry, { kind: 'pain-cue' }> => e.kind === 'pain-cue');
   const checks = ward.filter((e): e is Extract<WardEntry, { kind: 'attention' }> => e.kind === 'attention');
   const fatigue = ward.filter((e): e is Extract<WardEntry, { kind: 'fatigue' }> => e.kind === 'fatigue');
+  const alarms = alarmStats(ward);
   const names = input.signNames ?? {};
   const harder = Object.entries(input.signLog ?? {})
     .filter(([id]) => id in names || !input.signNames)
@@ -98,6 +100,8 @@ export function buildHandoff(input: HandoffInput): Handoff {
   }
   situation.push(`Last ${hours} h (${clock(from)}-${clock(now)}): ${plural(said.length, 'message')} from the patient, ${plural(help.length, 'HELP call')}, ${plural(pains.length, 'pain report')}.`);
   if (help.length) situation.push(`HELP called at ${help.map((h) => clock(h.at)).join(', ')}.`);
+  const alarmText = alarmLine(alarms);
+  if (alarmText) situation.push(alarmText);
   if (pains.length) {
     const worst = pains.reduce((a, p) => (p.level > a.level ? p : a));
     const last = pains[pains.length - 1];
@@ -140,6 +144,9 @@ export function buildHandoff(input: HandoffInput): Handoff {
     const last = pains[pains.length - 1];
     if (last.level >= 4) recommendation.push(`Reassess pain early in the shift (latest self-report ${last.level}/10 at ${clock(last.at)}).`);
   } else if (cues.some((c) => c.level >= 4 && c.confirmed !== 'no')) recommendation.push('Ask about pain directly: the face cue was raised and not denied.');
+  if (alarms.longestWaitMs != null && alarms.longestWaitMs >= ALARM_ESCALATE_MS) {
+    recommendation.push(`A HELP alarm waited ${formatWait(alarms.longestWaitMs)} before a carer answered: check it can be heard from where staff are.`);
+  }
   if (help.length >= 2) recommendation.push(`Check what prompted ${help.length} HELP calls and keep the call button in reach.`);
   if (checks.some((c) => c.positive)) recommendation.push('Repeat the attention check and complete a full delirium assessment (e.g. CAM-ICU) by a trained assessor.');
   if (repeated.length) recommendation.push(`Follow up the repeated request: ${quote(repeated[0][0], 40)}.`);
@@ -157,7 +164,7 @@ export function buildHandoff(input: HandoffInput): Handoff {
     background,
     assessment,
     recommendation,
-    counts: { said: said.length, help: help.length, pain: pains.length, painCues: cues.length, attention: checks.length, fatigue: fatigue.length, harderSigns: harder.length },
+    counts: { said: said.length, help: help.length, pain: pains.length, painCues: cues.length, attention: checks.length, fatigue: fatigue.length, harderSigns: harder.length, alarms: alarms.raised },
   };
 }
 

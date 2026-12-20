@@ -333,6 +333,10 @@ button.chip:active { transform: scale(0.97); }
 .alarm-eb { color: rgb(255 255 255 / 0.85); }
 .alarm-msg { max-width: 56rem; font-family: var(--display); font-weight: 600; font-stretch: 92%; font-size: clamp(2.2rem, 7vw, 5rem); line-height: 1.02; letter-spacing: -0.02em; }
 .alarm-who { font-size: 1.35rem; font-weight: 600; opacity: 0.92; }
+.alarm-wait { font-size: 1.15rem; font-weight: 700; font-variant-numeric: tabular-nums; opacity: 0.95; }
+.alarm--loud { box-shadow: inset 0 0 0 10px rgb(255 255 255 / 0.9); animation: alarm-loud 1.2s steps(2, jump-none) infinite; }
+.alarm--loud .alarm-ring::after { animation-duration: 0.8s; }
+@keyframes alarm-loud { from { background: var(--alarm); } to { background: #7a1208; } }
 .alarm .key.alarm-ok { margin-top: 12px; width: 100%; max-width: 26rem; padding: 20px; background: #fff; color: var(--alarm); border-color: transparent; font-size: 1.35rem; font-weight: 700; }
 .partner { background: var(--paper); color: var(--ink); }
 .partner-text { flex: 1; display: flex; align-items: center; justify-content: center; text-align: center; font-family: var(--display); font-weight: 600; font-stretch: 92%; font-size: clamp(2.6rem, 9vw, 7.5rem); line-height: 1.04; letter-spacing: -0.02em; overflow-wrap: anywhere; transition: transform 300ms var(--ease-out); }
@@ -415,7 +419,7 @@ button.chip:active { transform: scale(0.97); }
 @media (prefers-reduced-motion: reduce) {
   .key, .pill, .icon-btn, .overlay, .sheet, .fade-in, .tour, .btn, .chip, .switch, .switch::after, .rail-item { transition: none; transform: none !important; }
   .tour-bar, .ring-arc { transition: none; }
-  .alarm-ring::after, .ink-flash, .gaze-chosen { animation: none; }
+  .alarm-ring::after, .ink-flash, .gaze-chosen, .alarm--loud { animation: none; }
   .partner-text { transition: none; }
   .gaze-frame { transition: none; }
   .gaze-dot { animation: none; transform: translate(-50%, -50%); }

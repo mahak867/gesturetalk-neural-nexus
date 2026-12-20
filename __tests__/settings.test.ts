@@ -59,4 +59,12 @@ describe('ward look and patient bar', () => {
     expect(isNight('night', new Date(2026, 11, 17, 14, 32))).toBe(true);
     expect(isNight('day', new Date(2026, 11, 17, 2, 14))).toBe(false);
   });
+
+  it('keeps the input watchdog on at 5 min by default and only accepts its listed delays', () => {
+    expect(DEFAULT_SETTINGS).toMatchObject({ watchdogMin: 5, watchdogNoSubject: false, watchdogSound: true });
+    expect(normalizeSettings({ watchdogMin: 2 }).watchdogMin).toBe(2);
+    expect(normalizeSettings({ watchdogMin: 0 }).watchdogMin).toBe(0);
+    expect(normalizeSettings({ watchdogMin: 3 }).watchdogMin).toBe(5);
+    expect(normalizeSettings({ watchdogNoSubject: 'yes', watchdogSound: false })).toMatchObject({ watchdogNoSubject: false, watchdogSound: false });
+  });
 });

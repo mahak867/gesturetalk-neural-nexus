@@ -8,7 +8,7 @@ export default function Privacy() {
       <h1 className="mb-4 text-3xl font-bold">Privacy</h1>
       <ul className="list-disc space-y-3 pl-6">
         <li>No account, no tracking, no analytics, no advertising.</li>
-        <li>Your settings, message history and learned words are stored only in this browser (localStorage). Clearing site data or using “Delete history” removes them.</li>
+        <li>Your settings, message history and learned words are stored only in this browser (localStorage). Clearing site data or using “Delete history” removes them. Settings → Patient data → “Clear all patient data on this device” removes everything at once: people and their signs, history, the ward log, calibration and bed details.</li>
         <li>Speech is produced by your device’s built-in voice.</li>
         <li>Sign recognition runs entirely in this browser. Glove data and recorded signs are never uploaded. A backup file is only created when you choose “Back up”.</li>
         <li>The glove connects directly to this device over Bluetooth. Its data never leaves the device.</li>

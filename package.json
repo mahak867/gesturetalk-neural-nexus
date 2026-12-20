@@ -13,6 +13,7 @@
     "test:firmware": "make -C hardware/glove/firmware/test",
     "postinstall": "node scripts/copy-mediapipe.cjs",
     "benchmark:hagrid": "vitest run --config vitest.bench.config.ts benchmark-hagrid",
+    "pool:accuracy": "jiti scripts/pool-accuracy.ts",
     "benchmark:synth": "vitest run --config vitest.bench.config.ts benchmark-synth"
   },
   "dependencies": {

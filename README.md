@@ -261,6 +261,10 @@ When it is unsure, GestureTalk asks for a retry rather than saying the wrong thi
 
 > **These numbers come from the simulated demo glove** (realistic sensor noise and adjustable tremor), not from patients. They show the pipeline behaves as designed. Real-world accuracy has to be measured in supervised trials with real users. The tremor results vary a little between runs because the simulation is random.
 
+### Team accuracy (real people)
+
+Each teammate runs **Settings › Check accuracy** on a laptop webcam (about 5 minutes) and downloads the session file; **Team results** on the same screen, or `npm run pool:accuracy -- files...`, pools them into one result with 95% ranges, a per-person spread and a leave-one-person-out check of the false-yes limit. How to run it and what may be claimed: [`docs/TEAM_ACCURACY_TEST.md`](docs/TEAM_ACCURACY_TEST.md). No pooled numbers are published here until the team has run it; the result goes to `docs/accuracy-team.json`.
+
 ### Robustness on synthetic hands
 
 > **SYNTHETIC hands, not people and not patients.** Public real-hand datasets could not be downloaded for this run, so these numbers come from a hand model. They compare rule versions and find weak spots; they are not clinical accuracy.

@@ -1,4 +1,21 @@
 import type { NextConfig } from 'next';
+import { execSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+
+/** App version for accuracy-test downloads: package version, plus the git commit when known. */
+function appVersion(): string {
+  let version = 'unknown';
+  try {
+    version = JSON.parse(readFileSync('./package.json', 'utf8')).version ?? version;
+  } catch {}
+  let sha = process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? '';
+  if (!sha) {
+    try {
+      sha = execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+    } catch {}
+  }
+  return sha ? `${version}+${sha}` : version;
+}
 
 const csp = [
   "default-src 'self'",
@@ -14,6 +31,7 @@ const csp = [
 ].join('; ');
 
 const nextConfig: NextConfig = {
+  env: { NEXT_PUBLIC_APP_VERSION: appVersion() },
   headers: async () => [
     {
       source: '/(.*)',

@@ -9,6 +9,7 @@ export default function Privacy() {
       <ul className="list-disc space-y-3 pl-6">
         <li>No account, no tracking, no analytics, no advertising.</li>
         <li>Your settings, message history and learned words are stored only in this browser (localStorage). Clearing site data or using “Delete history” removes them. Settings → Patient data → “Clear all patient data on this device” removes everything at once: people and their signs, history, the ward log, calibration and bed details.</li>
+        <li>Before first use with a patient, GestureTalk shows this notice in English, Hindi or Tamil and asks for consent: from the patient, or from a family member or nominee on their behalf. It keeps a record of who agreed, when and to which notice, on this device only. Settings → Consent and your data lets you export everything stored as one file, or withdraw consent, which erases all patient data on this device.</li>
         <li>Speech is produced by your device’s built-in voice.</li>
         <li>Sign recognition runs entirely in this browser. Glove data and recorded signs are never uploaded. A backup file is only created when you choose “Back up”.</li>
         <li>The glove connects directly to this device over Bluetooth. Its data never leaves the device.</li>

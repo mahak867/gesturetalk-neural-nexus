@@ -407,6 +407,7 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs all four on eve
 ## Privacy and safety
 
 - **On-device:** glove data, camera video, recordings and history never leave the device. There is no account, no analytics and no cloud. The one exception is opt-in: **Hear the carer** uses the browser's speech recognition, which on some browsers (Chrome without an on-device model) sends the carer's audio to the browser maker's service. The app says which applies before it listens, and typing the question avoids it.
+- **Consent (DPDP Act 2023):** before first use with a patient, a plain notice in English, Hindi or Tamil and a recorded yes from the patient or a family member / nominee. Settings can export all stored data or withdraw consent, which erases it. [docs/PRIVACY.md](docs/PRIVACY.md) maps each DPDP duty to what the app does and what the hospital must still cover (not legal advice, not audited).
 - **Offline:** installable as an app (PWA). After the first load it works without internet.
 - **Not a medical device:** use it alongside the hospital's nurse-call system, never instead of it. Remove the glove before MRI or defibrillation. The hardware guide has the full hygiene and safety checklist.
 

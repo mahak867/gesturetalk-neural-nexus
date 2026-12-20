@@ -23,12 +23,13 @@ export const CLEARED_ITEMS: { key: string; what: string }[] = [
   { key: 'gt.conformalTrials', what: 'Calibration turns for the false-yes limit' },
   { key: 'gt.gazeModel.v3', what: 'Eye-pointing calibration' },
   { key: 'gt.settings', what: 'Bed and patient details, and all settings' },
+  { key: 'gt.consent.v1', what: 'The consent record (who agreed, when, to which notice)' },
 ];
 
 type KeyStore = Pick<Storage, 'length' | 'key' | 'removeItem'>;
 
 /** Keys of this app in the store. */
-export function appKeys(store: KeyStore): string[] {
+export function appKeys(store: Pick<Storage, 'length' | 'key'>): string[] {
   const keys: string[] = [];
   for (let i = 0; i < store.length; i++) {
     const k = store.key(i);

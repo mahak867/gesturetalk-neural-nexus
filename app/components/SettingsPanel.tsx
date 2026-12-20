@@ -10,7 +10,7 @@ import { requestGazeCalibration } from './GazeLayer';
 import { AccuracyTest } from './AccuracyTest';
 import { useTranslator } from '../hooks/useTranslator';
 import { FALSE_YES_LEVELS, guaranteeText, isFalseYes } from '../lib/conformal';
-import { ClearPatientData, WatchdogSettings } from './SafetySettings';
+import { ClearPatientData, ConsentSettings, WatchdogSettings } from './SafetySettings';
 
 function Row({ label, hint, children, wide }: { label: string; hint?: string; children: ReactNode; wide?: boolean }) {
   return (
@@ -285,6 +285,7 @@ export function SettingsPanel() {
       )}
       </Group>
 
+      <ConsentSettings />
       <ClearPatientData />
     </div>
   );

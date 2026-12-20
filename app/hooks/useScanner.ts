@@ -9,7 +9,8 @@ import { useEffect } from 'react';
 const EVENT = 'gt:scan-next';
 
 function scanTargets(): HTMLElement[] {
-  return [...document.querySelectorAll<HTMLElement>('[data-scan]')].filter((el) => el.offsetParent !== null);
+  // Controls under an open full-screen step (marked inert, e.g. the consent step) are skipped.
+  return [...document.querySelectorAll<HTMLElement>('[data-scan]')].filter((el) => el.offsetParent !== null && !el.closest('[inert]'));
 }
 
 /** Move scan focus to the next control. Safe to call from anywhere (e.g. a camera gesture). */

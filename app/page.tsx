@@ -26,6 +26,8 @@ import { WatchdogBanner } from './components/WatchdogBanner';
 import { load, save } from './lib/storage';
 import { isNight } from './lib/settings';
 import { wantsTour, type TourTab } from './lib/tour';
+import { CONSENT_KEY, consentCurrent, type ConsentRecord } from './lib/consent';
+import { ConsentGate } from './components/ConsentGate';
 
 /** Set NEXT_PUBLIC_DEMO_MODE=1 on a public deploy to show the simulator banner and offer the tour. */
 const DEMO_MODE = process.env.NEXT_PUBLIC_DEMO_MODE === '1';
@@ -58,10 +60,14 @@ function Shell() {
   const [touring, setTouring] = useState(false);
   const [tourDone, setTourDone] = useState(true);
   const [night, setNight] = useState(false);
+  // undefined until device storage is read; null when no consent to the current notice.
+  const [consent, setConsent] = useState<ConsentRecord | null | undefined>(undefined);
 
   useEffect(() => {
     /* eslint-disable react-hooks/set-state-in-effect -- read device storage and the link after hydration */
     setTourDone(load(TOUR_KEY, false));
+    const c = load<unknown>(CONSENT_KEY, null);
+    setConsent(consentCurrent(c) ? c : null);
     // ?tour=1 opens the guided demo straight away, e.g. on a projector for judges.
     if (wantsTour(window.location.search)) setTouring(true);
     /* eslint-enable react-hooks/set-state-in-effect */
@@ -107,9 +113,13 @@ function Shell() {
     setTab('boards');
   };
   const t = (x: Words) => x[settings.lang];
+  // Consent comes before first use with a patient; the guided demo (?tour=1) skips it.
+  const asking = consent === null && !touring;
 
   return (
-    <div className={`ward-app ${tab === 'look' ? 'ward-app--full' : ''}`}>
+    <>
+    {asking && <ConsentGate lang={settings.lang} onDone={setConsent} />}
+    <div inert={asking} className={`ward-app ${tab === 'look' ? 'ward-app--full' : ''}`}>
       <PatientBar night={night} onPerson={() => setTab('settings')} />
 
       <nav aria-label="Main" className="rail">
@@ -177,6 +187,7 @@ function Shell() {
       <AlarmOverlay />
       <GazeLayer />
     </div>
+    </>
   );
 }
 

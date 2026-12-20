@@ -12,7 +12,8 @@
     "e2e": "node scripts/e2e.cjs",
     "test:firmware": "make -C hardware/glove/firmware/test",
     "postinstall": "node scripts/copy-mediapipe.cjs",
-    "benchmark:hagrid": "vitest run --config vitest.bench.config.ts benchmark-hagrid"
+    "benchmark:hagrid": "vitest run --config vitest.bench.config.ts benchmark-hagrid",
+    "pool:accuracy": "jiti scripts/pool-accuracy.ts"
   },
   "dependencies": {
     "@fontsource-variable/anek-devanagari": "^5.3.1",

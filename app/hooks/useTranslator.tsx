@@ -12,6 +12,7 @@ import { advanceScan } from './useScanner';
 import { recordFatigue } from './useFatigue';
 import { forgetSign, isSignLog, logAttempt, pruneLog, type SignLog } from '../lib/drift';
 import { load, save } from '../lib/storage';
+import { buildCalibration, calibrate, decideSet, loadCalTrials, predictionSet, type Conformal } from '../lib/conformal';
 import { activeBuiltins, BuiltinDetector, builtinAsSign, type BuiltinLive, type BuiltinSign } from '../lib/builtinSigns';
 
 export interface Recognition {
@@ -24,6 +25,12 @@ export interface Recognition {
   alternatives: { sign: Sign; closeness: number }[];
   /** How close the nearest sign came, 0 (at or past its limit) .. 1 (perfect). */
   closeness?: number;
+  /** False-yes limit on and 2–3 signs plausible: ask "did you mean" with these. */
+  choices?: Sign[];
+  /** The person picked this sign from "did you mean". */
+  chosen?: boolean;
+  /** The movement, resampled (for the accuracy test's conformal comparison). */
+  seq?: Seq;
 }
 
 interface TranslatorState {
@@ -53,6 +60,12 @@ interface TranslatorState {
   builtins: BuiltinSign[];
   /** The built-in shape the camera sees now and how long it has been held. */
   builtinLive: React.RefObject<BuiltinLive>;
+  /** The false-yes limit's calibration for the active person; null when the limit is off. */
+  conformal: Conformal | null;
+  /** Answer "did you mean": a sign id to add it, null for "none of these". */
+  choose: (signId: string | null) => void;
+  /** Re-read stored accuracy-test turns (after a test). */
+  refreshConformal: () => void;
 }
 
 const Ctx = createContext<TranslatorState | null>(null);
@@ -85,6 +98,15 @@ export function TranslatorProvider({ children }: { children: ReactNode }) {
   }, []);
   useEffect(() => { if (logsReady) save(LOG_KEY, logs); }, [logs, logsReady]);
   const activeId = active?.id;
+  // False-yes limit: calibrate on the taught samples (leave-one-out) plus stored accuracy-test turns.
+  const [calTick, setCalTick] = useState(0);
+  const refreshConformal = useCallback(() => setCalTick((t) => t + 1), []);
+  const conformal = useMemo(() => {
+    void calTick;
+    if (!active || !settings.falseYes) return null;
+    const templates = active.signs.filter((s) => s.samples.length > 0).map((s) => ({ id: s.id, samples: s.samples }));
+    return calibrate(buildCalibration(templates, loadCalTrials(active.id)), settings.falseYes);
+  }, [active, settings.falseYes, calTick]);
   const signIds = useMemo(() => active?.signs.map((s) => s.id).join('|') ?? '', [active]);
   useEffect(() => {
     if (!activeId) return;
@@ -213,13 +235,24 @@ export function TranslatorProvider({ children }: { children: ReactNode }) {
       if (builtinsRef.current.length && !active.signs.some((x) => x.samples.length > 0)) return;
       const templates = active.signs.map((s) => ({ id: s.id, samples: s.samples }));
       const m = classify(seg, templates, settings.strictness);
-      const sign = active.signs.find((s) => s.id === m.id) ?? null;
+      const closeness = Math.round(Math.max(0, 1 - m.distance / m.limit) * 100) / 100;
+      let sign = active.signs.find((s) => s.id === m.id) ?? null;
+      let confidence = m.confidence;
+      let choices: Sign[] = [];
+      if (conformal?.ready && m.scores) {
+        // Prediction set at the false-yes limit: add one sign, ask about 2–3, refuse otherwise.
+        const d = decideSet(predictionSet(m.scores, conformal), m.id);
+        sign = d.kind === 'accept' ? active.signs.find((s) => s.id === d.id) ?? null : null;
+        if (sign && sign.id !== m.id) confidence = Math.max(0.15, closeness);
+        if (!sign) confidence = 0;
+        if (d.kind === 'confirm') choices = d.ids.flatMap((id) => active.signs.filter((s) => s.id === id));
+      }
       const runnerUp = active.signs.find((s) => s.id === (sign ? m.runnerUp : m.closest)) ?? null;
       const alternatives = m.alternatives.flatMap((a) => {
         const s = active.signs.find((x) => x.id === a.id);
         return s ? [{ sign: s, closeness: a.closeness }] : [];
       });
-      setLast({ at: Date.now(), sign, confidence: m.confidence, runnerUp, alternatives, closeness: Math.round(Math.max(0, 1 - m.distance / m.limit) * 100) / 100 });
+      setLast({ at: Date.now(), sign, confidence, runnerUp, alternatives, closeness, choices, seq: resample(seg) });
       if (practice) {
         buzz(sign ? 80 : 25);
         return;
@@ -238,7 +271,7 @@ export function TranslatorProvider({ children }: { children: ReactNode }) {
 
       // Learn from use: if nobody undoes this within a few seconds, keep it as a new sample.
       cancelLearn();
-      if (shouldLearn(sign, m.confidence, settings.learnFromUse, LEARN_MIN_CONFIDENCE)) {
+      if (shouldLearn(sign, confidence, settings.learnFromUse, LEARN_MIN_CONFIDENCE)) {
         const sample = resample(seg);
         pendingLearn.current = {
           signId: sign.id,
@@ -252,7 +285,20 @@ export function TranslatorProvider({ children }: { children: ReactNode }) {
 
       apply(sign);
     },
-    [paused, practice, active, settings.strictness, settings.learnFromUse, buzz, addSample, apply],
+    [paused, practice, active, settings.strictness, settings.learnFromUse, conformal, buzz, addSample, apply],
+  );
+
+  const choose = useCallback(
+    (signId: string | null) => {
+      const sign = signId ? active?.signs.find((s) => s.id === signId) ?? null : null;
+      setLast((l) => (l ? { ...l, choices: [], ...(sign ? { sign, chosen: true, confidence: Math.max(0.15, l.confidence) } : {}) } : l));
+      if (!sign) return;
+      buzz(sign.urgent ? 300 : 80);
+      if (practice) return;
+      cancelLearn();
+      apply(sign);
+    },
+    [active, practice, buzz, apply],
   );
 
   const live = useSegments(active, onSegment, status === 'connected');
@@ -288,8 +334,8 @@ export function TranslatorProvider({ children }: { children: ReactNode }) {
   }, [activeId]);
 
   const value = useMemo<TranslatorState>(
-    () => ({ tokens, sentence: sentenceText(tokens), last, live, setPaused, undo, clear, speakSentence, setCapture, signLog: sampleOverride ?? ((active && logs[active.id]) || {}), resetSignLog, setSampleLog, sampleLog: !!sampleOverride, practice, setPractice, builtins, builtinLive }),
-    [tokens, last, live, undo, clear, speakSentence, setCapture, active, logs, resetSignLog, sampleOverride, practice, builtins],
+    () => ({ tokens, sentence: sentenceText(tokens), last, live, setPaused, undo, clear, speakSentence, setCapture, signLog: sampleOverride ?? ((active && logs[active.id]) || {}), resetSignLog, setSampleLog, sampleLog: !!sampleOverride, practice, setPractice, builtins, builtinLive, conformal, choose, refreshConformal }),
+    [tokens, last, live, undo, clear, speakSentence, setCapture, active, logs, resetSignLog, sampleOverride, practice, builtins, conformal, choose, refreshConformal],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

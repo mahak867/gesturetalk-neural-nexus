@@ -234,6 +234,11 @@ export interface Match {
    * (0 = at or past its reject limit, 1 = a perfect match). Shown as "also possible".
    */
   alternatives: { id: string; closeness: number }[];
+  /**
+   * Every taught sign's distance divided by its reject limit at normal strictness
+   * (0 = perfect, 1 = at the edge). The nonconformity scores used by conformal.ts.
+   */
+  scores?: Record<string, number>;
 }
 
 /**
@@ -241,7 +246,7 @@ export interface Match {
  * (e.g. tremor), but never below `floor`. `strictness` 0.5 (lenient) .. 2 (strict).
  */
 export function signLimit(samples: Seq[], strictness = 1, floor = 0.12): number {
-  if (samples.length < 2) return floor * 2 / strictness;
+  if (samples.length < 2) return limitFromSpread(null, strictness, floor);
   let sum = 0;
   let n = 0;
   for (let i = 0; i < samples.length; i++)
@@ -249,7 +254,12 @@ export function signLimit(samples: Seq[], strictness = 1, floor = 0.12): number 
       sum += dtw(samples[i], samples[j]);
       n++;
     }
-  return Math.max(floor, (sum / n) * 2.2) / strictness;
+  return limitFromSpread(sum / n, strictness, floor);
+}
+
+/** The reject limit from the mean pairwise distance of a sign's samples (null: fewer than two samples). */
+export function limitFromSpread(meanPair: number | null, strictness = 1, floor = 0.12): number {
+  return meanPair === null ? floor * 2 / strictness : Math.max(floor, meanPair * 2.2) / strictness;
 }
 
 export function classify(seg: Seq, templates: Template[], strictness = 1): Match {
@@ -270,7 +280,9 @@ export function classify(seg: Seq, templates: Template[], strictness = 1): Match
   const confidence = Math.round(fit * Math.min(1, 0.4 + margin) * 100) / 100;
   const accepted = top.d <= top.limit && confidence >= 0.15;
   const alternatives = best.slice(1, 3).map((b) => ({ id: b.id, closeness: Math.round(Math.max(0, 1 - b.d / b.limit) * 100) / 100 }));
-  return { id: accepted ? top.id : null, distance: top.d, confidence: accepted ? confidence : 0, runnerUp: second?.id ?? null, closest: top.id, limit: top.limit, alternatives };
+  // signLimit divides by strictness, so limit × strictness is the limit at strictness 1.
+  const scores = Object.fromEntries(best.map((b) => [b.id, b.d / (b.limit * strictness)]));
+  return { id: accepted ? top.id : null, distance: top.d, confidence: accepted ? confidence : 0, runnerUp: second?.id ?? null, closest: top.id, limit: top.limit, alternatives, scores };
 }
 
 /**

@@ -45,6 +45,8 @@ export interface TrialResult {
   ms: number | null;
   /** The tester skipped this trial (e.g. distracted). Left out of every number. */
   skipped?: boolean;
+  /** The movement seen, resampled, for the conformal comparison (kept off the download). */
+  seq?: number[][];
 }
 
 export type Outcome = 'correct' | 'wrong' | 'missed' | 'refused' | 'false-accept' | 'skipped';
@@ -291,7 +293,11 @@ export function sessionJson(s: Session) {
     strictness: s.strictness ?? null,
     plan: s.plan,
     signs: s.signs,
-    trials: s.results.map((r, i) => ({ n: i + 1, ...r, outcome: outcomeOf(r) })),
+    trials: s.results.map((r, i) => {
+      const t = { ...r };
+      delete t.seq; // movement data stays on the device
+      return { n: i + 1, ...t, outcome: outcomeOf(r) };
+    }),
     metrics: m,
     summary: summaryText(s, m),
   };

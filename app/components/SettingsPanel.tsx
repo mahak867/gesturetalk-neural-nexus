@@ -8,6 +8,8 @@ import { isLang, LANGS } from '../lib/vocab';
 import { SAMPLE_WARD, type Activation, type GazeSelect, type Theme, type Ward } from '../lib/settings';
 import { requestGazeCalibration } from './GazeLayer';
 import { AccuracyTest } from './AccuracyTest';
+import { useTranslator } from '../hooks/useTranslator';
+import { FALSE_YES_LEVELS, guaranteeText, isFalseYes } from '../lib/conformal';
 
 function Row({ label, hint, children, wide }: { label: string; hint?: string; children: ReactNode; wide?: boolean }) {
   return (
@@ -201,6 +203,8 @@ export function SettingsPanel() {
         <input type="range" className="set-range" min={0.6} max={1.6} step={0.1} value={s.strictness} onChange={(e) => setSettings({ strictness: +e.target.value })} />
       </Row>
 
+      <FalseYesRow />
+
       <Row label={s.autoSpeakMs ? `Speak sentence after ${(s.autoSpeakMs / 1000).toFixed(1)} s pause` : 'Auto-speak: off'} hint="Off = speak with the speak sign or button.">
         <input type="range" className="set-range" min={0} max={8000} step={500} value={s.autoSpeakMs} onChange={(e) => setSettings({ autoSpeakMs: +e.target.value })} />
       </Row>
@@ -278,5 +282,23 @@ export function SettingsPanel() {
       )}
       </Group>
     </div>
+  );
+}
+
+/** False-yes limit (conformal.ts): the guarantee, or why it isn't in force yet. */
+function FalseYesRow() {
+  const { settings: s, setSettings } = useApp();
+  const { conformal } = useTranslator();
+  const hint = !s.falseYes
+    ? 'Off: a sign is added when it is within its reject limit (strictness above).'
+    : conformal
+      ? `${guaranteeText(conformal)}${conformal.ready ? ' When unsure between 2 or 3 signs it asks “did you mean”.' : ' Until then the strictness rule is used.'}`
+      : 'Choose a person first.';
+  return (
+    <Row label={`False-yes limit: ${s.falseYes ? `${Math.round(s.falseYes * 100)}%` : 'off'}`} hint={hint}>
+      <select className={input} value={s.falseYes} onChange={(e) => { const v = +e.target.value; if (isFalseYes(v)) setSettings({ falseYes: v }); }}>
+        {FALSE_YES_LEVELS.map((v) => <option key={v} value={v}>{v ? `At most ${Math.round(v * 100)}% wrong` : 'Off'}</option>)}
+      </select>
+    </Row>
   );
 }

@@ -1,4 +1,5 @@
 import { isLang, type Lang } from './vocab';
+import { DEFAULT_FALSE_YES, isFalseYes, type FalseYes } from './conformal';
 
 export type Activation = 'tap' | 'release' | 'dwell';
 /** How a looked-at button is chosen in "Look to choose" mode. */
@@ -51,6 +52,11 @@ export interface Settings {
   autoSpeakMs: number;
   /** Add confidently recognised, un-undone signs as new samples, so recognition follows changes over time. */
   learnFromUse: boolean;
+  /**
+   * False-yes limit (conformal.ts): at most this share of signs added wrongly, with a
+   * guarantee, when there are enough calibration examples. 0 = off (the old reject rule).
+   */
+  falseYes: FalseYes;
   patientName: string;
   /** "Look to choose": point with the eyes (face camera), choose by dwell or a long blink. */
   gaze: boolean;
@@ -87,6 +93,7 @@ export const DEFAULT_SETTINGS: Settings = {
   strictness: 1,
   autoSpeakMs: 0,
   learnFromUse: true,
+  falseYes: DEFAULT_FALSE_YES,
   patientName: '',
   gaze: false,
   gazeSelect: 'dwell',
@@ -123,6 +130,7 @@ export function normalizeSettings(raw: unknown): Settings {
     strictness: clamp(s.strictness, 0.6, 1.6, d.strictness),
     autoSpeakMs: clamp(s.autoSpeakMs, 0, 10000, d.autoSpeakMs),
     learnFromUse: s.learnFromUse !== false,
+    falseYes: isFalseYes(s.falseYes) ? s.falseYes : DEFAULT_FALSE_YES,
     patientName: typeof s.patientName === 'string' ? s.patientName.slice(0, 60) : '',
     gaze: s.gaze === true,
     gazeSelect: s.gazeSelect === 'blink' || s.gazeSelect === 'both' ? s.gazeSelect : 'dwell',

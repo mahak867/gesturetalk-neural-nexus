@@ -42,4 +42,4 @@ next-env.d.ts
 hardware/glove/firmware/test/test_frame
 
 # MediaPipe runtime, copied from node_modules on install
-/public/mediapipe/
+/public/mediapipe

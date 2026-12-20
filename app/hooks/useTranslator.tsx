@@ -9,6 +9,7 @@ import { classify, resample, type Seq } from '../lib/recognizer';
 import { sentenceText, type Sign, type Token } from '../lib/profiles';
 import { decide, shouldLearn } from '../lib/translate';
 import { advanceScan } from './useScanner';
+import { recordFatigue } from './useFatigue';
 import { forgetSign, isSignLog, logAttempt, pruneLog, type SignLog } from '../lib/drift';
 import { load, save } from '../lib/storage';
 import { activeBuiltins, BuiltinDetector, builtinAsSign, type BuiltinLive, type BuiltinSign } from '../lib/builtinSigns';
@@ -226,6 +227,7 @@ export function TranslatorProvider({ children }: { children: ReactNode }) {
       if (m.closest) {
         const pid = active.id, closest = m.closest, ratio = m.distance / m.limit, ok = !!sign;
         setLogs((l) => ({ ...l, [pid]: logAttempt(l[pid] ?? {}, closest, ratio, ok, Date.now()) }));
+        recordFatigue({ kind: 'sign', at: Date.now(), ratio, accepted: ok });
       }
 
       if (!sign) {

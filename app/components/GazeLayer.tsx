@@ -7,6 +7,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../hooks/useApp';
+import { recordFatigue } from '../hooks/useFatigue';
 import { useGlove } from '../hooks/useGlove';
 import {
   accuracyLevel, applyGazeModel, BlinkSelect, calibrationTargets, CHECK_TARGETS, checkError, DriftCorrector, Dwell,
@@ -139,6 +140,9 @@ export function GazePointer({ model, onRecentre, onRecalibrate, onStop, source, 
   const subscribeFace = source ?? cameraFace;
   const selectRef = useRef(select);
   useEffect(() => { selectRef.current = select; }, [select]);
+  // Only real eye readings feed the tiring check, not the guided demo's script.
+  const liveRef = useRef(!source);
+  useEffect(() => { liveRef.current = !source; }, [source]);
   const cursor = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLDivElement>(null);
   const ring = useRef<SVGSVGElement>(null);
@@ -164,6 +168,9 @@ export function GazePointer({ model, onRecentre, onRecalibrate, onStop, source, 
     let current: Hit | null = null;
     let point: P2 | null = null;
     let wasSeen = true;
+    // When the pointer first rested on a button since the last choice (for the tiring check).
+    let acquiredAt: number | null = null;
+    let lastOn = -Infinity;
 
     const draw = (hit: Hit | null, progress: number) => {
       const c = cursor.current, f = frame.current, g = ring.current, a = arc.current;
@@ -187,7 +194,14 @@ export function GazePointer({ model, onRecentre, onRecalibrate, onStop, source, 
       }
     };
 
-    const choose = (hit: Hit) => {
+    const choose = (hit: Hit, t: number) => {
+      if (point && liveRef.current) {
+        const { left, top, right, bottom } = hit.t;
+        const w = window.innerWidth, h = window.innerHeight;
+        const error = Math.hypot(point.x * w - (left + right) / 2, point.y * h - (top + bottom) / 2) / Math.hypot(w, h);
+        recordFatigue({ kind: 'gaze', at: Date.now(), error, ms: acquiredAt == null ? 0 : Math.max(0, t - acquiredAt) });
+      }
+      acquiredAt = null;
       if (point) {
         const { left, top, right, bottom } = hit.t;
         drift.learn(point, { x: (left + right) / 2 / window.innerWidth, y: (top + bottom) / 2 / window.innerHeight });
@@ -237,15 +251,19 @@ export function GazePointer({ model, onRecentre, onRecalibrate, onStop, source, 
         const t = snapTarget(px, targets.map((h) => h.t), reach, current?.t.id ?? null);
         current = t ? targets.find((h) => h.t.id === t.id) ?? null : null;
       }
+      if (current) {
+        if (acquiredAt == null || o.t - lastOn > 3000) acquiredAt = o.t;
+        lastOn = o.t;
+      }
       let progress = 0;
       if (mode !== 'blink') {
         // Emergency buttons need a longer look, so a wandering gaze doesn't raise the alarm.
         const urgent = !!current?.el.matches('.key--urgent, .pill--urgent');
         const d = dwell.update(b.closed ? null : current?.t.id ?? null, o.t, c.gazeDwellMs * (urgent ? 1.5 : 1));
         progress = d.progress;
-        if (d.fire && current) { choose(current); progress = 0; }
+        if (d.fire && current) { choose(current, o.t); progress = 0; }
       }
-      if (b.fire && mode !== 'dwell' && current) choose(current);
+      if (b.fire && mode !== 'dwell' && current) choose(current, o.t);
       draw(current, progress);
     });
     return unsubscribe;

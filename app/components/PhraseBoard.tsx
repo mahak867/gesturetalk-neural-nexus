@@ -1,7 +1,7 @@
 'use client';
 
 import { useApp } from '../hooks/useApp';
-import type { Board, Phrase } from '../lib/vocab';
+import { ALERTS_NURSE, pick, type Board, type Phrase } from '../lib/vocab';
 import { tapPhrase } from '../lib/translate';
 import { Key } from './Key';
 
@@ -19,7 +19,7 @@ export function PhraseBoard({ board }: { board: Board }) {
   return (
     <div className="phr-grid">
       {board.phrases.map((ph, i) => (
-        <Key key={ph.id} label={ph.text[lang]} className={`phr ${ph.urgent ? 'phr--urgent' : ''}`} onActivate={() => choose(ph)}>
+        <Key key={ph.id} label={ph.text[lang]} className={`phr ${ph.urgent ? 'phr--urgent' : ''}`} description={ph.urgent ? pick(lang, ALERTS_NURSE) : undefined} onActivate={() => choose(ph)}>
           <span className="phr-top">
             <span className="mono">{String(i + 1).padStart(2, '0')}</span>
             <span aria-hidden className="phr-ic">{ph.icon}</span>
@@ -28,7 +28,7 @@ export function PhraseBoard({ board }: { board: Board }) {
             <b lang={lang} className={`phr-t ${lang === 'ta' ? 'f-ta' : lang === 'hi' ? 'f-hi' : ''}`}>{ph.text[lang]}</b>
             <span lang={others[0]} className={`phr-o ${others[0] === 'ta' ? 'f-ta' : others[0] === 'hi' ? 'f-hi' : ''}`}>{ph.text[others[0]]}</span>
           </span>
-          {ph.urgent && <span className="phr-flag">Alerts the nurse</span>}
+          {ph.urgent && <span aria-hidden className="phr-flag">{pick(lang, ALERTS_NURSE)}</span>}
         </Key>
       ))}
     </div>

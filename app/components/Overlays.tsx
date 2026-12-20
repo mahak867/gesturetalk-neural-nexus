@@ -33,11 +33,12 @@ export function AlarmOverlay() {
       role="alertdialog"
       aria-modal="true"
       aria-label="Urgent message"
+      aria-describedby="alarm-msg"
       className={`overlay alarm ${alarmLoud ? 'alarm--loud' : ''} fixed inset-0 z-50 flex flex-col items-center justify-center gap-6 p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-center`}
     >
       <span className="alarm-ring" aria-hidden><Icon name="siren" /></span>
       <p className="eyebrow alarm-eb">Call for help</p>
-      <p className="alarm-msg">{alarm}</p>
+      <p id="alarm-msg" className="alarm-msg">{alarm}</p>
       {(who || where) && <p className="alarm-who">{who && <>— {who}</>}{who && where && ' · '}{where}</p>}
       {alarmSince != null && (
         <p className="alarm-wait" role="timer" aria-live="off">

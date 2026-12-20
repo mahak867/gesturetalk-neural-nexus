@@ -96,6 +96,9 @@ export const BOARDS: Board[] = [
   },
 ];
 
+/** Read out (as the description) on every tile that raises the alarm. */
+export const ALERTS_NURSE: Text = { en: 'Alerts the nurse', hi: 'नर्स को सूचना जाती है', ta: 'நர்ஸுக்குத் தெரிவிக்கும்' };
+
 /** Answers that must always be one tap away (ICU research: yes/no is used most). */
 export const QUICK = {
   yes: p('yes', '👍', 'Yes', 'हाँ', 'ஆம்'),

@@ -2,7 +2,7 @@
 
 import { useApp } from '../hooks/useApp';
 import { useWatchdog } from '../hooks/useWatchdog';
-import { pick } from '../lib/vocab';
+import { pick, type Text } from '../lib/vocab';
 import { forText, NO_SUBJECT_TITLE, REASON_TEXT, WATCHDOG_TITLE } from '../lib/watchdog';
 import { Icon } from './Icon';
 
@@ -12,6 +12,7 @@ const NOT_NURSE_CALL = {
   ta: 'GestureTalk செவிலியர் அழைப்பு அமைப்புக்கு மாற்று அல்ல.',
 };
 const BACK = { en: 'Input is back.', hi: 'इनपुट वापस आ गया है।', ta: 'உள்ளீடு மீண்டும் வந்துவிட்டது.' };
+const OK: Text = { en: 'OK', hi: 'ठीक है', ta: 'சரி' };
 const MISSED = { en: 'The patient was not being read', hi: 'मरीज़ को नहीं पढ़ा जा रहा था', ta: 'நோயாளி படிக்கப்படவில்லை' };
 
 /**
@@ -51,7 +52,7 @@ export function WatchdogBanner() {
         <span className="min-w-0 flex-1">
           <b>{pick(l, BACK)}</b> {pick(l, MISSED)} {forText(missed.until - missed.alert.since, l)}: {pick(l, REASON_TEXT[missed.alert.reason])}
         </span>
-        <button type="button" className="btn" onClick={clearMissed}>OK</button>
+        <button type="button" className="btn" onClick={clearMissed}>{pick(l, OK)}</button>
       </aside>
     );
   }

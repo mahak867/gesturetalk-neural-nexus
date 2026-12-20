@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useApp } from '../hooks/useApp';
-import { pick, type Text } from '../lib/vocab';
+import { ALERTS_NURSE, pick, type Text } from '../lib/vocab';
 import { Key } from './Key';
 
 export interface HalfTile { id: string; label: Text; say: Text; urgent?: boolean }
@@ -14,6 +14,7 @@ export function halves<T>(xs: T[]): [T[], T[]] {
 }
 
 const SHOW = 6;
+const HALF: Text = { en: 'Half', hi: 'हिस्सा', ta: 'பாதி' };
 
 /**
  * Binary halves: two big tiles, each holding half of the choices. Pick a half, then pick
@@ -37,8 +38,9 @@ export function LookHalves({ tiles }: { tiles: HalfTile[] }) {
         {halves(pool).map((half, i) => (
           <Key
             key={`${pool.length}-${i}-${half[0]?.id}`}
-            label={half.length === 1 ? half[0].say[lang] : `Half ${i + 1}: ${half.map((x) => x.label.en).join(', ')}`}
+            label={half.length === 1 ? half[0].say[lang] : `${pick(lang, HALF)} ${i + 1}: ${half.map((x) => x.label[lang]).join(', ')}`}
             className={`look-tile ${half.some((x) => x.urgent) && half.length === 1 ? 'urgent' : ''}`}
+            description={half.length === 1 && half[0].urgent ? pick(lang, ALERTS_NURSE) : undefined}
             onActivate={() => choose(half)}
           >
             <span className="mono">{half.length === 1 ? '' : `${half.length} ${pick(lang, { en: 'choices', hi: 'विकल्प', ta: 'தேர்வுகள்' })}`}</span>

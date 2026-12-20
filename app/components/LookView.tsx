@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useApp } from '../hooks/useApp';
 import { useGlove } from '../hooks/useGlove';
-import { BOARDS, LANGS, pick, type Text } from '../lib/vocab';
+import { ALERTS_NURSE, BOARDS, LANGS, pick, type Text } from '../lib/vocab';
 import { requestGazeCalibration } from './GazeLayer';
 import { Icon, type IconName } from './Icon';
 import { Key } from './Key';
@@ -98,7 +98,7 @@ export function LookView({ onExit }: { onExit: () => void }) {
       {settings.lookHalves ? <LookHalves tiles={ALL_TILES} /> : (
       <div className="look-grid" data-gaze-board>
         {p.tiles.map((x, i) => (
-          <Key key={`${page}-${x.id}`} label={x.say[lang]} className={`look-tile ${x.urgent ? 'urgent' : ''}`} onActivate={() => say(x.say[lang], { urgent: x.urgent })}>
+          <Key key={`${page}-${x.id}`} label={x.say[lang]} className={`look-tile ${x.urgent ? 'urgent' : ''}`} description={x.urgent ? pick(lang, ALERTS_NURSE) : undefined} onActivate={() => say(x.say[lang], { urgent: x.urgent })}>
             <span className="look-top">
               <span className="mono">{String(i + 1).padStart(2, '0')}</span>
               {x.icon && <Icon name={x.icon} className="text-[34px] text-[var(--ink-2)]" />}

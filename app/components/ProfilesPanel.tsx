@@ -86,7 +86,8 @@ export function ProfilesPanel() {
         ref={file}
         type="file"
         accept="application/json,.json"
-        className="hidden"
+        hidden
+        aria-label="Restore a profile file"
         onChange={async (e) => {
           const f = e.target.files?.[0];
           e.target.value = '';

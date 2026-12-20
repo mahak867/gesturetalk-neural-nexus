@@ -25,7 +25,7 @@ No sign language needed. Teach the glove a movement you *can* make, and it says 
 
 ## Contents
 
-- [Guided demo (3 minutes, no hardware)](#guided-demo-3-minutes-no-hardware)
+- [Guided demo (under 4 minutes, no hardware)](#guided-demo-under-4-minutes-no-hardware)
 - [The problem](#the-problem)
 - [What GestureTalk does](#what-gesturetalk-does)
 - [Nurse screen: bedside checks and handoff](#nurse-screen-bedside-checks-and-handoff)
@@ -49,9 +49,9 @@ No sign language needed. Teach the glove a movement you *can* make, and it says 
 
 ---
 
-## Guided demo (3 minutes, no hardware)
+## Guided demo (under 4 minutes, no hardware)
 
-Open the app with **`?tour=1`** (for example `http://localhost:3000/?tour=1`), or tap **Guided tour** on the first screen. A caption panel walks through eight steps; the presenter moves with **Next / Back**, the arrow keys or a clicker's Page Up / Page Down, and **Esc** ends it. It is made for a projector: no camera, microphone, glove or network is needed, and the tour never asks for camera or microphone permission.
+Open the app with **`?tour=1`** (for example `http://localhost:3000/?tour=1`), or tap **Guided tour** on the first screen. A caption panel walks through nine steps; the presenter moves with **Next / Back**, the arrow keys or a clicker's Page Up / Page Down, and **Esc** ends it. It is made for a projector: no camera, microphone, glove or network is needed, and the tour never asks for camera or microphone permission.
 
 | Step | What the audience sees | What is simulated |
 |---|---|---|
@@ -62,9 +62,10 @@ Open the app with **`?tour=1`** (for example `http://localhost:3000/?tour=1`), o
 | 5. Carer asks | "Are you in pain?" is typed, three replies appear, one is picked and spoken; then the same in Tamil. | The questions are typed by the tour (the microphone stays off) |
 | 6. Tamil and Hindi | The Needs board in தமிழ் and हिन्दी; a phrase is spoken in each, with the voice the device has (or a note that it has none). | Nothing |
 | 7. Ability drift | Signs screen with a 14-day chart: "I need water" drifts towards its refuse limit, gets *Getting harder to make* and a **Re-record** button; "Yes" stays steady. | **Sample data** (seeded, labelled on screen), not a patient's log |
-| 8. Privacy and offline | What ran where, and that the camera and microphone stayed off. | Nothing |
+| 8. Nurse screen | The Nurse tab: the attention check (adapted from the CAM-ICU) plays its scripted *Run with misses* to a screen result; the face pain cue captures a resting face, sees a lasting grimace and asks "Are you in pain?", answered yes with a long blink; the shift handoff (SBAR) is shown as an offline QR code. All labelled as screening aids for the nurse, not a diagnosis. | The Nurse screen's own camera-free demos (scripted letters responses and a scripted face). Nothing from this step is saved to the bedside log |
+| 9. Privacy and offline | What ran where, and that the camera and microphone stayed off. | Nothing |
 
-Everything after the input is the real app: the segmenter, DTW recognizer and self-test, the gaze model and selection logic, the offline reply engine, the boards and the drift trend. The tour uses its own temporary "Demo patient (tour)" profile and temporary settings (language, Carer asks) that are never saved, and puts the previous person, language and glove back when it ends. Phrases it speaks are kept in History like any other. Step text and the scripted generators are in [`app/lib/tour.ts`](app/lib/tour.ts) (unit-tested); the player is [`app/components/Tour.tsx`](app/components/Tour.tsx).
+Everything after the input is the real app: the segmenter, DTW recognizer and self-test, the gaze model and selection logic, the offline reply engine, the boards, the drift trend and the Nurse screen's checks and handoff. The tour drives the Nurse screen through a small command bus ([`app/lib/wardDemo.ts`](app/lib/wardDemo.ts)) instead of clicking its buttons, and stops any demo it started when the step is left, Back is pressed or Esc ends the tour. The tour uses its own temporary "Demo patient (tour)" profile and temporary settings (language, Carer asks) that are never saved, and puts the previous person, language and glove back when it ends. Phrases it speaks are kept in History like any other. Step text and the scripted generators are in [`app/lib/tour.ts`](app/lib/tour.ts) (unit-tested); the player is [`app/components/Tour.tsx`](app/components/Tour.tsx).
 
 The camera itself (hand shapes, face and eye pointing) is not part of the tour; it needs a real face or hand in front of a camera and is best shown live.
 
@@ -331,7 +332,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000, then tap **Guided tour** (or open http://localhost:3000/?tour=1) for the [3-minute guided demo](#guided-demo-3-minutes-no-hardware), or do it yourself:
+Open http://localhost:3000, then tap **Guided tour** (or open http://localhost:3000/?tour=1) for the [guided demo (under 4 minutes)](#guided-demo-under-4-minutes-no-hardware), or do it yourself:
 
 1. Tap **Connect glove → Try the demo glove**. (Use Chrome or Edge for a real glove: they support Web Bluetooth.)
 2. Go to **Signs → Calibrate glove**, then **Teach a sign**. Use the demo hand-shape buttons to perform signs.

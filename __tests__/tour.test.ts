@@ -5,18 +5,39 @@ import { isProfile } from '../app/lib/profiles';
 import { suggestReplies } from '../app/lib/replies';
 import {
   AMBIGUOUS_SHAPE, blinkAt, CARER_QUESTIONS, demoProfile, demoRest, gazePath, recordShape, rng, sampleDriftDays,
-  simulatedGazeModel, syntheticEye, TEACH_SAMPLES, TEACH_SHAPE, TOUR_SECONDS, TOUR_STEPS, tourKey, tourReducer, wantsTour, YES_SHAPE,
+  NURSE_ATTENTION_RUN, simulatedGazeModel, syntheticEye, TEACH_SAMPLES, TEACH_SHAPE, TOUR_SECONDS, TOUR_STEPS, tourKey, tourReducer, wantsTour,
+  YES_SHAPE,
 } from '../app/lib/tour';
+import { DEMO_RUNS } from '../app/lib/attentionCheck';
 
 describe('guided demo: steps and navigation', () => {
-  it('has the eight judge steps in order and fits about three minutes', () => {
-    expect(TOUR_STEPS.map((s) => s.id)).toEqual(['why', 'teach', 'recognise', 'gaze', 'carer', 'languages', 'drift', 'privacy']);
+  it('has the nine judge steps in order and fits in under four minutes', () => {
+    expect(TOUR_STEPS.map((s) => s.id)).toEqual(['why', 'teach', 'recognise', 'gaze', 'carer', 'languages', 'drift', 'nurse', 'privacy']);
+    expect(TOUR_STEPS).toHaveLength(9);
     expect(TOUR_SECONDS).toBeGreaterThanOrEqual(150);
-    expect(TOUR_SECONDS).toBeLessThanOrEqual(210);
+    expect(TOUR_SECONDS).toBeLessThan(240);
+  });
+
+  it('plays the Nurse screen step near the end, on the Nurse tab, honestly labelled', () => {
+    const i = TOUR_STEPS.findIndex((s) => s.id === 'nurse');
+    expect(i).toBe(TOUR_STEPS.length - 2);
+    const nurse = TOUR_STEPS[i];
+    expect(nurse.tab).toBe('ward');
+    expect(nurse.title).toMatch(/^Nurse screen/);
+    expect(nurse.caption).toMatch(/not a diagnosis/);
+    expect(nurse.simulated).toMatch(/^Simulated: demo data/);
+    expect(nurse.simulated).toMatch(/nothing from this step is saved/);
+    expect(NURSE_ATTENTION_RUN).toBe('misses');
+    expect(DEMO_RUNS.some((r) => r.id === NURSE_ATTENTION_RUN)).toBe(true);
+  });
+
+  it('every step plays on a tab the app has', () => {
+    const appTabs = ['talk', 'look', 'carer', 'boards', 'signs', 'ward', 'history', 'settings'];
+    for (const s of TOUR_STEPS) expect(appTabs).toContain(s.tab);
   });
 
   it('labels every scripted step as simulated or sample data', () => {
-    for (const id of ['why', 'teach', 'recognise', 'gaze', 'carer', 'drift']) {
+    for (const id of ['why', 'teach', 'recognise', 'gaze', 'carer', 'drift', 'nurse']) {
       expect(TOUR_STEPS.find((s) => s.id === id)!.simulated).toMatch(/^(Simulated|Sample data):/);
     }
   });
@@ -31,6 +52,19 @@ describe('guided demo: steps and navigation', () => {
     expect(tourReducer({ step: TOUR_STEPS.length - 1, open: true }, { type: 'next' }).open).toBe(false);
     expect(tourReducer(open, { type: 'close' }).open).toBe(false);
     expect(tourReducer({ step: 2, open: false }, { type: 'next' })).toEqual({ step: 2, open: false });
+  });
+
+  it('reaches the Nurse step with Next, leaves it with Back or Next, and Esc ends it', () => {
+    const at = TOUR_STEPS.findIndex((s) => s.id === 'nurse');
+    let nav = { step: 0, open: true };
+    for (let i = 0; i < at; i++) nav = tourReducer(nav, { type: 'next' });
+    expect(TOUR_STEPS[nav.step].id).toBe('nurse');
+    expect(TOUR_STEPS[tourReducer(nav, { type: 'back' }).step].id).toBe('drift');
+    const after = tourReducer(nav, { type: 'next' });
+    expect(after.open).toBe(true);
+    expect(TOUR_STEPS[after.step].id).toBe('privacy');
+    expect(tourReducer(after, { type: 'next' }).open).toBe(false);
+    expect(tourReducer(nav, tourKey('Escape')!).open).toBe(false);
   });
 
   it('maps presenter keys and the ?tour=1 link', () => {

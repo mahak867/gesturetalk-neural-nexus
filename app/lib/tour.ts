@@ -1,8 +1,9 @@
-// The guided judge demo (?tour=1, or "Guided tour"): about three minutes, eight steps,
+// The guided judge demo (?tour=1, or "Guided tour"): under four minutes, nine steps,
 // paced by the presenter with Next / Back. Everything it shows runs on the real code
 // (segmenter, DTW recognizer, self-test, gaze fit, One Euro smoothing, dwell and blink
-// selection, carer replies, drift trend), fed with scripted, simulated input: the demo
-// glove and synthetic eye readings. It never turns on the camera or the microphone.
+// selection, carer replies, drift trend, the Nurse screen's checks and handoff), fed with
+// scripted, simulated input: the demo glove, synthetic eye readings and the Nurse screen's
+// own camera-free demos. It never turns on the camera or the microphone.
 //
 // This file is pure: step text, the step reducer, and the scripted input generators.
 // The React side (app/components/Tour.tsx) plays the steps.
@@ -14,9 +15,9 @@ import { resample, Segmenter, type Seq } from './recognizer';
 import { features } from './sensors';
 import { DemoGlove, SHAPES, SIM_CALIBRATION, type Shape } from './simulator';
 
-export type TourTab = 'talk' | 'signs' | 'boards' | 'carer' | 'settings';
+export type TourTab = 'talk' | 'signs' | 'boards' | 'carer' | 'ward' | 'settings';
 
-export type TourStepId = 'why' | 'teach' | 'recognise' | 'gaze' | 'carer' | 'languages' | 'drift' | 'privacy';
+export type TourStepId = 'why' | 'teach' | 'recognise' | 'gaze' | 'carer' | 'languages' | 'drift' | 'nurse' | 'privacy';
 
 export interface TourStep {
   id: TourStepId;
@@ -94,6 +95,15 @@ export const TOUR_STEPS: TourStep[] = [
     tab: 'signs',
     simulated: 'Sample data: 14 seeded days, not a real patient’s log.',
     seconds: 20,
+  },
+  {
+    id: 'nurse',
+    title: 'Nurse screen: bedside checks and handoff',
+    caption:
+      'For the nurse: an attention check adapted from the CAM-ICU, answered with the patient’s own yes sign; a face pain cue that asks “Are you in pain?” when a grimace lasts; and an SBAR shift handoff that reaches the next nurse’s phone as an offline QR code. Screening aids for the nurse, not a diagnosis.',
+    tab: 'ward',
+    simulated: 'Simulated: demo data. A scripted letters run and a scripted face replace the patient and the camera; nothing from this step is saved to the bedside log.',
+    seconds: 40,
   },
   {
     id: 'privacy',
@@ -294,6 +304,11 @@ export function blinkAt(p: P2, startMs: number, closedMs: number, endMs: number,
 }
 
 // ---------------------------------------------------------------- carer questions
+
+// ---------------------------------------------------------------- nurse screen
+
+/** Which scripted attention-check run the tour plays: the one with misses, so the screen has something to flag. */
+export const NURSE_ATTENTION_RUN = 'misses' as const;
 
 /** The two typed questions, and which of the three replies the tour picks. */
 export const CARER_QUESTIONS = [

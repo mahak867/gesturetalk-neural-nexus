@@ -6,6 +6,7 @@ import { faceToFrame, handToFrame, Upsampler, yawPitchFromMatrix, type CameraMod
 import type { Frame } from './sensors';
 import { blinkAmount, eyeReading, gazeFeatures, headPose, lookScores, meshEAR, OneEuro, type GazeFeatures } from './gaze';
 import { handMotion, lumaOf, type HandStats } from './cameraCoach';
+import { cameraConstraints, frameDue, NORMAL_CAMERA, type CameraProfile } from './liteMode';
 
 /** Per camera frame in face mode: gaze features (null without iris points) and how closed the eyes are. */
 export interface FaceObservation {
@@ -56,9 +57,11 @@ export async function startCamera(
   video: HTMLVideoElement,
   emit: (f: Frame) => void,
   onFace?: (o: FaceObservation) => void,
+  /** Picture size and frame rate (Lite mode asks for less on low-end phones). */
+  profile: CameraProfile = NORMAL_CAMERA,
 ): Promise<CameraRun> {
   const stream = await navigator.mediaDevices.getUserMedia({
-    video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+    video: cameraConstraints(profile),
     audio: false,
   });
   video.srcObject = stream;
@@ -106,11 +109,14 @@ export async function startCamera(
     const detector = await create('GPU').catch(() => create('CPU'));
 
     let lastVideoTime = -1;
+    let lastReadAt: number | null = null;
     const tick = () => {
       if (stopped) return;
       const now = performance.now();
-      if (video.currentTime !== lastVideoTime && video.readyState >= 2) {
+      // Lite mode skips frames that come faster than its frame rate, even if the camera ignores the request.
+      if (video.currentTime !== lastVideoTime && video.readyState >= 2 && frameDue(lastReadAt, now, profile)) {
         lastVideoTime = video.currentTime;
+        lastReadAt = now;
         const dt = prevT ? now - prevT : 33;
         let out: { frame: Frame; dir: Point } | null = null;
         if (probeCtx && now - probeAt > 300) {

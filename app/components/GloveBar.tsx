@@ -5,6 +5,7 @@ import { useGlove } from '../hooks/useGlove';
 import { useProfiles } from '../hooks/useProfiles';
 import { useApp } from '../hooks/useApp';
 import { Icon } from './Icon';
+import { faceCameraAllowed } from '../lib/liteMode';
 
 /**
  * Small mirrored live view of the camera, so the user can see their hand or face is in frame.
@@ -147,9 +148,13 @@ export function GloveBar() {
                     type="button"
                     className="key py-4"
                     disabled={!cameraSupported || status === 'connecting'}
-                    onClick={() => { void startCamera('face'); }}
+                    onClick={() => {
+                      // Lite mode runs the face camera only for eye pointing, so starting it turns Look to choose on.
+                      if (!faceCameraAllowed(settings.liteMode, 'face-signs')) setSettings({ gaze: true });
+                      void startCamera('face');
+                    }}
                   >
-                    <span className="inline-flex items-center gap-2"><Icon name="scan-face" /> Use camera: face and eyes</span>
+                    <span className="inline-flex items-center gap-2"><Icon name="scan-face" /> {faceCameraAllowed(settings.liteMode, 'face-signs') ? 'Use camera: face and eyes' : 'Use camera: eyes (Look to choose, Lite mode)'}</span>
                   </button>
                   {!cameraSupported && (
                     <p className="text-[0.85em] text-[var(--muted)]">This browser cannot use the camera here. Open the app over HTTPS in a current browser.</p>

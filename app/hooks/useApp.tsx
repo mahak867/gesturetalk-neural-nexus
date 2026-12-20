@@ -7,6 +7,7 @@ import { learn, type Learned } from '../lib/prediction';
 import { speak, startAlarm, stopSpeaking } from '../lib/speech';
 import { ALARM_ESCALATE_MS, alarmStage, repeatDue } from '../lib/alarm';
 import { acknowledgeAlarms, addWardEntry } from '../lib/wardLog';
+import { requestKind } from '../lib/responseTimes';
 
 export interface HistoryItem {
   text: string;
@@ -116,6 +117,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       stopAlarmRef.current();
       stopAlarmRef.current = startAlarm({ urgent: loudRef.current });
       setAlarm(t);
+    } else {
+      // Pain reports and needs wait for a nurse or carer to tap "Seen to" (response-time report).
+      const need = requestKind(t);
+      if (need) addWardEntry({ kind: 'request', at: Date.now(), need, message: t });
     }
   }, []);
 

@@ -82,6 +82,10 @@ export interface Settings {
   watchdogNoSubject: boolean;
   /** Soft sound when the watchdog banner has been up for a while. */
   watchdogSound: boolean;
+  /** Lite mode (liteMode.ts) for low-end phones: smaller, slower camera; face camera only for eye pointing; no 3D glove. */
+  liteMode: boolean;
+  /** The carer has answered the Lite mode suggestion, so it is not offered again. */
+  liteAsked: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -115,6 +119,8 @@ export const DEFAULT_SETTINGS: Settings = {
   watchdogMin: DEFAULT_WATCHDOG_MINUTES,
   watchdogNoSubject: false,
   watchdogSound: true,
+  liteMode: false,
+  liteAsked: false,
 };
 
 const clamp = (n: unknown, lo: number, hi: number, d: number) =>
@@ -155,6 +161,8 @@ export function normalizeSettings(raw: unknown): Settings {
     watchdogMin: isWatchdogMinutes(s.watchdogMin) ? s.watchdogMin : d.watchdogMin,
     watchdogNoSubject: s.watchdogNoSubject === true,
     watchdogSound: s.watchdogSound !== false,
+    liteMode: s.liteMode === true,
+    liteAsked: s.liteAsked === true,
   };
 }
 

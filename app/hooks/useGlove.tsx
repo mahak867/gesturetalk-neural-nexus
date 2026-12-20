@@ -8,6 +8,8 @@ import type { CameraMode } from '../lib/camera';
 import type { CameraRun, FaceObservation } from '../lib/cameraSource';
 import type { HandStats } from '../lib/cameraCoach';
 import { keepInPage, releaseVideo } from '../lib/videoHolder';
+import { liteEffects } from '../lib/liteMode';
+import { useApp } from './useApp';
 
 const noSubscribe = () => () => {};
 
@@ -57,6 +59,10 @@ export function GloveProvider({ children }: { children: ReactNode }) {
   const bleSupported = useSyncExternalStore(noSubscribe, () => 'bluetooth' in navigator, () => true);
   const listeners = useRef(new Set<Listener>());
   const faceListeners = useRef(new Set<FaceListener>());
+  // Lite mode takes effect the next time the camera starts.
+  const { settings } = useApp();
+  const liteRef = useRef(settings.liteMode);
+  useEffect(() => { liteRef.current = settings.liteMode; }, [settings.liteMode]);
   const latest = useRef<Frame | null>(null);
   const device = useRef<BluetoothDevice | null>(null);
   const command = useRef<BluetoothRemoteGATTCharacteristic | null>(null);
@@ -171,7 +177,7 @@ export function GloveProvider({ children }: { children: ReactNode }) {
       videoRef.current = video;
       try {
         const { startCamera: run } = await import('../lib/cameraSource');
-        cameraRef.current = await run(mode, video, emit, (o) => faceListeners.current.forEach((fn) => fn(o)));
+        cameraRef.current = await run(mode, video, emit, (o) => faceListeners.current.forEach((fn) => fn(o)), liteEffects(liteRef.current).camera);
         setCameraMode(mode);
         setCameraVideo(video);
         setBattery(null);

@@ -8,6 +8,7 @@ import type { WardEntry } from './wardLog';
 import type { SignLog } from './drift';
 import { signTrend } from './drift';
 import { ALARM_ESCALATE_MS, alarmLine, alarmStats, formatWait } from './alarm';
+import { requestsFromLog, responseLine, responseStats } from './responseTimes';
 
 export interface SaidItem { text: string; at: number; urgent?: boolean }
 export interface BedInfo { unit: string; bed: string; name: string; age: string; notes: string; nurse: string }
@@ -102,6 +103,8 @@ export function buildHandoff(input: HandoffInput): Handoff {
   if (help.length) situation.push(`HELP called at ${help.map((h) => clock(h.at)).join(', ')}.`);
   const alarmText = alarmLine(alarms);
   if (alarmText) situation.push(alarmText);
+  const responseText = responseLine(responseStats(requestsFromLog(ward)));
+  if (responseText) situation.push(responseText);
   if (pains.length) {
     const worst = pains.reduce((a, p) => (p.level > a.level ? p : a));
     const last = pains[pains.length - 1];

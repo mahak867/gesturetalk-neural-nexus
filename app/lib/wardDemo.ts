@@ -5,7 +5,7 @@
 //
 // Pure: no React and no DOM, so it can be unit-tested.
 
-export type WardSub = 'screen' | 'pain' | 'handoff';
+export type WardSub = 'screen' | 'pain' | 'handoff' | 'times';
 
 export type WardDemoCommand =
   /** Show one part of the Nurse screen. */

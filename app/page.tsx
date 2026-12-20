@@ -17,6 +17,8 @@ import { WardView } from './components/WardView';
 import { SettingsPanel } from './components/SettingsPanel';
 import { ProfilesPanel } from './components/ProfilesPanel';
 import { AlarmOverlay, History, PartnerView } from './components/Overlays';
+import { RequestWaiting } from './components/RequestWaiting';
+import { LiteSuggest } from './components/LiteSuggest';
 import { Icon, type IconName } from './components/Icon';
 import { PatientBar } from './components/PatientBar';
 import { Tour } from './components/Tour';
@@ -142,6 +144,8 @@ function Shell() {
           </aside>
         )}
         <WatchdogBanner />
+        {!touring && <RequestWaiting />}
+        {!touring && <LiteSuggest />}
         {!touring && <FatigueBanner openLook={() => setTab('look')} />}
         <div key={tab} className="screen fade-in">
           {tab === 'talk' && (

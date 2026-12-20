@@ -5,6 +5,7 @@ import { wardDemo, type WardSub } from '../lib/wardDemo';
 import { DeliriumScreen } from './ward/DeliriumScreen';
 import { PainCue } from './ward/PainCue';
 import { HandoffSummary } from './ward/HandoffSummary';
+import { ResponseTimes } from './ward/ResponseTimes';
 
 export type { WardSub };
 
@@ -12,6 +13,7 @@ const SUBS: { id: WardSub; label: string }[] = [
   { id: 'screen', label: 'Attention check' },
   { id: 'pain', label: 'Pain cue' },
   { id: 'handoff', label: 'Handoff summary' },
+  { id: 'times', label: 'Response times' },
 ];
 
 /** The Nurse screen: bedside checks and the shift handoff. Each part lives in components/ward. */
@@ -45,6 +47,7 @@ export function WardView() {
       {sub === 'screen' && <DeliriumScreen />}
       {sub === 'pain' && <PainCue />}
       {sub === 'handoff' && <HandoffSummary />}
+      {sub === 'times' && <ResponseTimes />}
     </section>
   );
 }

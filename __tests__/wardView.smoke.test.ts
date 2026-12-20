@@ -7,6 +7,7 @@ import { GloveProvider } from '../app/hooks/useGlove';
 import { ProfilesProvider } from '../app/hooks/useProfiles';
 import { TranslatorProvider } from '../app/hooks/useTranslator';
 import { WardView } from '../app/components/WardView';
+import { addWardEntry, loadWardLog } from '../app/lib/wardLog';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -62,6 +63,17 @@ describe('Nurse screen smoke test', () => {
     expect(host.textContent).toMatch(/Situation/);
     const qr = byText(/QR/i)[0]; expect(qr).toBeTruthy(); await click(qr);
     expect(host.querySelector('svg, canvas, [aria-label*="QR"]')).toBeTruthy();
+    expect(errors).toEqual([]);
+  });
+
+  it('shows waiting requests and clears one with Seen to', async () => {
+    await act(async () => { addWardEntry({ kind: 'request', at: Date.now() - 120_000, need: 'need', message: 'I want water' }); });
+    await tab(/Response times/);
+    expect(host.textContent).toMatch(/I want water/);
+    expect(host.textContent).toMatch(/this shift/);
+    await click(byText(/^Seen to$/)[0]);
+    expect(host.textContent).not.toMatch(/I want water/);
+    expect(loadWardLog().find((e) => e.kind === 'request')).toHaveProperty('acknowledgedAt');
     expect(errors).toEqual([]);
   });
 });

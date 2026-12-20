@@ -4,6 +4,8 @@ import dynamic from 'next/dynamic';
 import { useState, useSyncExternalStore } from 'react';
 import type { LiveRef } from '../hooks/useSegments';
 import { useGlove } from '../hooks/useGlove';
+import { useApp } from '../hooks/useApp';
+import { liteEffects } from '../lib/liteMode';
 import { load, save } from '../lib/storage';
 import { GLOVE_VIEW_HEIGHT, initialView, isViewChoice, probeGpu, VIEW_KEY, type GpuInfo, type HandViewChoice } from '../lib/glove3d/support';
 import { HandViz } from './HandViz';
@@ -37,12 +39,14 @@ type Demoted = 'slow' | 'failed' | null;
 export function Glove3D({ live, inactive = [], height }: { live: React.RefObject<LiveRef>; inactive?: boolean[]; height?: string }) {
   const env = useSyncExternalStore(noSubscribe, readEnv, () => null);
   const { source, cameraMode } = useGlove();
+  const { settings } = useApp();
+  const lite = !liteEffects(settings.liteMode).glove3d;
   const [choice, setChoice] = useState<HandViewChoice | null>(null);
   const [demoted, setDemoted] = useState<Demoted>(null);
 
   // Face camera channels are blinks and expressions, not fingers: a hand would be misleading.
   const handData = !(source === 'camera' && cameraMode === 'face');
-  const can3d = !!env?.gpu.webgl2 && handData;
+  const can3d = !!env?.gpu.webgl2 && handData && !lite;
   const wanted: HandViewChoice = env ? choice ?? initialView(env.gpu, env.reduced, env.saved) : '2d';
   const view: HandViewChoice = can3d && !demoted ? wanted : '2d';
 
@@ -54,7 +58,9 @@ export function Glove3D({ live, inactive = [], height }: { live: React.RefObject
 
   const note = !env
     ? ''
-    : !env.gpu.webgl2
+    : lite
+      ? '2D because Lite mode is on (Settings).'
+      : !env.gpu.webgl2
       ? '3D needs WebGL2, which this browser does not offer.'
       : !handData
         ? '3D shows hands; face camera signals are shown as bars.'

@@ -267,6 +267,12 @@ export function SettingsPanel() {
       <WatchdogSettings />
 
       <Group title="Extras">
+      <Toggle
+        label="Lite mode (low-end phones)"
+        hint="Smaller camera picture at 15 frames a second, face camera only for Look to choose and the nurse's face checks, and 2D bars instead of the 3D glove. Applies the next time the camera starts."
+        on={s.liteMode}
+        onChange={(v) => setSettings({ liteMode: v, liteAsked: true })}
+      />
       {aiAvailable !== false ? (
         <Toggle
           label="AI sentence suggestions (optional)"

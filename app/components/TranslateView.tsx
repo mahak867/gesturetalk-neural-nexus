@@ -269,7 +269,7 @@ function useLive(live: React.RefObject<LiveRef>, builtin?: React.RefObject<Built
 
 function RecognitionStage({ last, live, onUndo, canUndo }: { last: Recognition | null; live: React.RefObject<LiveRef>; onUndo: () => void; canUndo: boolean }) {
   const { settings } = useApp();
-  const { practice, setPractice, builtins, builtinLive } = useTranslator();
+  const { practice, setPractice, builtins, builtinLive, choose } = useTranslator();
   const { active } = useProfiles();
   const { hold, phase: segPhase, guess, pct: livePct, bi, biHold } = useLive(live, builtinLive);
   const biSign = bi ? builtins.find((b) => b.id === bi) : undefined;
@@ -284,7 +284,7 @@ function RecognitionStage({ last, live, onUndo, canUndo }: { last: Recognition |
   const pct = last ? Math.round(last.confidence * 100) : 0;
   const text = last?.sign?.output ?? '';
   const others = text ? otherLangs(text, settings.lang) : [];
-  const state = phase === 'active' ? 'reading' : phase === 'holding' ? 'relax to sign again' : last ? (last.sign ? 'recognised' : 'not sure') : 'watching';
+  const state = phase === 'active' ? 'reading' : phase === 'holding' ? 'relax to sign again' : last ? (last.sign ? 'recognised' : last.choices?.length ? 'did you mean' : 'not sure') : 'watching';
 
   return (
     <>
@@ -339,7 +339,7 @@ function RecognitionStage({ last, live, onUndo, canUndo }: { last: Recognition |
           ) : last.sign ? (
             <>
               <div className="mb-2.5 flex flex-wrap items-center gap-2.5">
-                <span className="tag tag--sig"><Icon name="w-check" /> {practice ? 'Recognised · practice' : 'Top guess'}</span>
+                <span className="tag tag--sig"><Icon name="w-check" /> {practice ? 'Recognised · practice' : last.chosen ? 'You chose' : 'Top guess'}</span>
                 {last.sign.urgent && <span className="tag tag--alarm">Urgent</span>}
               </div>
               <h2 key={last.at} className="talk-h ink-flash">{text}</h2>
@@ -354,6 +354,20 @@ function RecognitionStage({ last, live, onUndo, canUndo }: { last: Recognition |
                   ))}
                 </div>
               )}
+            </>
+          ) : last.choices?.length ? (
+            <>
+              <span className="eyebrow">Not added yet · please check</span>
+              <h2 className="talk-h">Did you mean…</h2>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {last.choices.map((c) => (
+                  <button key={c.id} type="button" data-scan className="btn btn--ink" onClick={() => choose(c.id)}>{c.output}</button>
+                ))}
+                <button type="button" data-scan className="btn btn--out" onClick={() => choose(null)}>None of these</button>
+              </div>
+              <p className="mt-2 text-[14px] text-[var(--ink-2)]">
+                Not sure enough to add it alone under the {Math.round(settings.falseYes * 100)}% false-yes limit, so it asks.
+              </p>
             </>
           ) : (
             <>

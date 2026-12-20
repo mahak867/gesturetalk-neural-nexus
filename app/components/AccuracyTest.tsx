@@ -27,6 +27,7 @@ import { Icon } from './Icon';
 import { Ring } from './Ring';
 import { BUILTINS, builtinOutput, type BuiltinSign } from '../lib/builtinSigns';
 import { SignPicture } from './SignPicture';
+import { addCalTrials, compareRules, type CalTrial } from '../lib/conformal';
 
 /** Time to read the prompt before "Go". */
 const READY_MS = 2000;
@@ -66,7 +67,7 @@ export function AccuracyTest({ onClose, extraSigns = NO_EXTRA }: { onClose: () =
   const taught = useTaughtSigns();
   const { settings } = useApp();
   const { active } = useProfiles();
-  const { last, live, practice, setPractice, builtins } = useTranslator();
+  const { last, live, practice, setPractice, builtins, refreshConformal } = useTranslator();
   const lang = active?.lang ?? 'en';
   const allSigns = useMemo(() => {
     const seen = new Set<string>();
@@ -186,8 +187,19 @@ export function AccuracyTest({ onClose, extraSigns = NO_EXTRA }: { onClose: () =
       candidates,
       closeness: last.closeness ?? null,
       ms: last.at - goAt.current,
+      seq: last.seq,
     });
   }, [last, stage, paused, phase, trial, record]);
+
+  // A finished real (not simulated) test calibrates the false-yes limit: keep its turns.
+  const savedAt = useRef(0);
+  useEffect(() => {
+    if (stage !== 'done' || !session || simulated || !active || savedAt.current === session.startedAt) return;
+    savedAt.current = session.startedAt;
+    const taughtIds = new Set(active.signs.map((s) => s.id));
+    addCalTrials(active.id, calTrialsOf(session.results, taughtIds));
+    refreshConformal();
+  }, [stage, session, simulated, active, refreshConformal]);
 
   // A clock for the countdown display.
   useEffect(() => {
@@ -341,7 +353,7 @@ export function AccuracyTest({ onClose, extraSigns = NO_EXTRA }: { onClose: () =
       )}
 
       {stage === 'done' && session && (
-        <Results session={session} labelOf={labelOf} onAgain={() => setStage('setup')} />
+        <Results session={session} labelOf={labelOf} onAgain={() => setStage('setup')} simulated={simulated} />
       )}
     </div>
   );
@@ -481,7 +493,14 @@ function Setup(p: {
   );
 }
 
-function Results({ session, labelOf, onAgain }: { session: Session; labelOf: (id: string | null) => string; onAgain: () => void }) {
+/** Turns usable for conformal calibration: a movement was seen, and the answer is a taught sign or a non-sign. */
+function calTrialsOf(results: TrialResult[], taught: Set<string>): CalTrial[] {
+  return results.flatMap((r) =>
+    !r.skipped && r.seq && (r.kind !== 'sign' || (r.prompted && taught.has(r.prompted))) ? [{ kind: r.kind, prompted: r.prompted, seq: r.seq }] : [],
+  );
+}
+
+function Results({ session, labelOf, onAgain, simulated }: { session: Session; labelOf: (id: string | null) => string; onAgain: () => void; simulated: boolean }) {
   const m = useMemo(() => scoreTrials(session.results, session.signs), [session]);
   const summary = useMemo(() => summaryText(session, m), [session, m]);
   const [copied, setCopied] = useState(false);
@@ -528,6 +547,8 @@ function Results({ session, labelOf, onAgain }: { session: Session; labelOf: (id
         </div>
         {m.signTrials < 20 && <p className="text-[14px] text-[var(--ink-2)]">Small test: with fewer than 20 tries the numbers can move a lot. The 95% range in the summary shows how much.</p>}
       </section>
+
+      <ConformalCompare session={session} simulated={simulated} />
 
       <section className="card grid gap-3 p-6" aria-label="Each sign">
         <span className="eyebrow">Each sign</span>
@@ -583,5 +604,53 @@ function Stat({ label, value, sub }: { label: string; value: string; sub: string
       <span className="h1 text-[40px]">{value}</span>
       <span className="mono text-[12.5px] text-[var(--ink-2)]">{sub}</span>
     </div>
+  );
+}
+
+/** The same turns judged by the old reject rule and by the false-yes limit (conformal.ts). */
+function ConformalCompare({ session, simulated }: { session: Session; simulated: boolean }) {
+  const { settings } = useApp();
+  const { active } = useProfiles();
+  const alpha = settings.falseYes || 0.05;
+  const cmp = useMemo(() => {
+    if (!active) return null;
+    const templates = active.signs.filter((s) => s.samples.length > 0).map((s) => ({ id: s.id, samples: s.samples }));
+    const trials = calTrialsOf(session.results, new Set(templates.map((t) => t.id)));
+    return trials.length ? compareRules(trials, templates, alpha, session.strictness ?? 1) : null;
+  }, [active, session, alpha]);
+  if (!cmp) return null;
+  const pct = (x: number | null) => (x === null ? '–' : `${Math.round(x * 100)}%`);
+  const n = cmp.signTrials + cmp.nonSignTrials;
+  const oldBad = cmp.old.wrong + cmp.old.falseAccepts;
+  const newBad = cmp.conformal.wrong + cmp.conformal.falseAccepts;
+  const a = `${Math.round(alpha * 100)}%`;
+  return (
+    <section className="card grid gap-3 p-6" aria-label="False-yes limit">
+      <span className="eyebrow">False-yes limit ({a}) vs the old rule · {n} turns with a movement</span>
+      <table className="mono w-full border-collapse text-[13px]">
+        <thead>
+          <tr><th className="p-1.5 text-left font-normal text-[var(--ink-3)]" /><th className="p-1.5 font-semibold">Old rule</th><th className="p-1.5 font-semibold">Limit {a}</th></tr>
+        </thead>
+        <tbody>
+          <tr className="border-t border-[var(--line)]"><th className="p-1.5 text-left font-semibold">False yes (any wrong add)</th><td className="p-1.5 text-center">{oldBad} of {n} · {pct(n ? oldBad / n : null)}</td><td className="p-1.5 text-center">{newBad} of {n} · {pct(n ? newBad / n : null)}</td></tr>
+          <tr className="border-t border-[var(--line)]"><th className="p-1.5 text-left font-semibold">Wrong sign added</th><td className="p-1.5 text-center">{cmp.old.wrong} of {cmp.signTrials}</td><td className="p-1.5 text-center">{cmp.conformal.wrong} of {cmp.signTrials}</td></tr>
+          <tr className="border-t border-[var(--line)]"><th className="p-1.5 text-left font-semibold">Non-sign added</th><td className="p-1.5 text-center">{cmp.old.falseAccepts} of {cmp.nonSignTrials}</td><td className="p-1.5 text-center">{cmp.conformal.falseAccepts} of {cmp.nonSignTrials}</td></tr>
+          <tr className="border-t border-[var(--line)]"><th className="p-1.5 text-left font-semibold">Right sign added alone</th><td className="p-1.5 text-center">{cmp.old.correct} of {cmp.signTrials}</td><td className="p-1.5 text-center">{cmp.conformal.correct} of {cmp.signTrials}</td></tr>
+          <tr className="border-t border-[var(--line)]"><th className="p-1.5 text-left font-semibold">Asked “did you mean”</th><td className="p-1.5 text-center">–</td><td className="p-1.5 text-center">{cmp.conformal.confirms} ({cmp.conformal.confirmHits} listed the right sign)</td></tr>
+        </tbody>
+      </table>
+      <p className="text-[15px]">
+        Coverage (the meant sign was in the set): {pct(cmp.coverage)} of {cmp.signTrials} sign turns
+        {cmp.noneCoverage !== null && `; “not a sign” was in the set for ${pct(cmp.noneCoverage)} of non-sign turns`}. Target: at least {pct(1 - alpha)}.
+      </p>
+      <p className="text-[15px] font-semibold">
+        {cmp.ready
+          ? `At most ${a} false yes, guaranteed on ${cmp.nSign} calibration examples${cmp.nNone >= Math.ceil(1 / alpha - 1 - 1e-9) ? ` (and ${cmp.nNone} non-sign examples)` : '; non-signs not covered yet'}.`
+          : `Too few examples for a ${a} guarantee (needs ${Math.ceil(1 / alpha - 1 - 1e-9)}, has ${cmp.nSign}).`}
+      </p>
+      <p className="text-[14px] text-[var(--ink-2)]">
+        Each turn is judged with a calibration that leaves that turn out (taught samples plus the other turns). The guarantee is on average over many signs, holds only while signs are made like the examples, and a {n}-turn test can only roughly check it.{simulated ? ' Simulated run: demo glove, not a real person.' : ''}
+      </p>
+    </section>
   );
 }

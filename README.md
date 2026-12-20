@@ -271,12 +271,12 @@ There are 500 hands per sign and 500 per refusal kind in each condition, measure
 
 | Condition (TEST split) | Rules | Correct sign | **Wrong sign** | Resting hand given a sign | Half-way hand read as a third sign |
 |---|---|---:|---:|---:|---:|
-| Clean (random hands, front view) | before | 97.6% [97.2, 98.0] | 0.8% [0.6, 1.1] | 5.4% [3.7, 7.7] | 10.8% [8.4, 13.8] |
-| | **after** | **99.7% [99.5, 99.8]** | **0.0% [0.0, 0.1]** | **0.6% [0.2, 1.7]** | **2.8% [1.7, 4.6]** |
-| Realistic + mild tremor, held 2.5 s (hardest) | before | 75.9% [74.8, 77.0] | 4.3% [3.8, 4.9] | 14.6% [11.8, 18.0] | 6.6% [4.7, 9.1] |
-| | **after** | **73.9% [72.7, 75.0]** | **3.3% [2.9, 3.8]** | **5.0% [3.4, 7.3]** | **2.4% [1.4, 4.1]** |
+| Clean (random hands, front view) | hand-set (live) | 97.6% [97.2, 98.0] | 0.8% [0.6, 1.1] | 5.4% [3.7, 7.7] | 10.8% [8.4, 13.8] |
+| | **tuned (candidate)** | **99.7% [99.5, 99.8]** | **0.0% [0.0, 0.1]** | **0.6% [0.2, 1.7]** | **2.8% [1.7, 4.6]** |
+| Realistic + mild tremor, held 2.5 s (hardest) | hand-set (live) | 75.9% [74.8, 77.0] | 4.3% [3.8, 4.9] | 14.6% [11.8, 18.0] | 6.6% [4.7, 9.1] |
+| | **tuned (candidate)** | **73.9% [72.7, 75.0]** | **3.3% [2.9, 3.8]** | **5.0% [3.4, 7.3]** | **2.4% [1.4, 4.1]** |
 
-The realistic condition combines rotation, noise 0.004, weak fingers and 30% occluded hands. Its tuning traded about 2 points of correct signs for a quarter fewer wrong signs and two-thirds fewer resting hands given a sign. Weak spots that remain under rotation and weakness: a little-finger sign read as "call the nurse" (about 22%), a weak "food" sign (36% correct, mostly refused), and a turned fist that is now refused more often. Synthetic hands have no real skin, lighting, blur, tracker errors, contractures or spasticity, so real-world accuracy still has to be measured with real people.
+The realistic condition combines rotation, noise 0.004, weak fingers and 30% occluded hands. Its tuning traded about 2 points of correct signs for a quarter fewer wrong signs and two-thirds fewer resting hands given a sign. Weak spots that remain under rotation and weakness: a little-finger sign read as "call the nurse" (about 22%), a weak "food" sign (36% correct, mostly refused), and a turned fist that is now refused more often. Synthetic hands have no real skin, lighting, blur, tracker errors, contractures or spasticity, so real-world accuracy still has to be measured with real people. The app keeps the hand-set thresholds (`DEFAULT_RULES`) until the team accuracy test on real webcams confirms the tuned ones (`SYNTH_TUNED_RULES`).
 
 ## The glove (hardware)
 

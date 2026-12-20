@@ -6,7 +6,7 @@
 // TEST (seed B, other hand proportions) is only ever measured. The rules as they were before
 // this benchmark existed are kept below, so "before" and "after" can always be compared.
 import { writeFileSync } from 'node:fs';
-import { DEFAULT_RULES, type RuleParams } from '../app/lib/builtinSigns';
+import { SYNTH_TUNED_RULES as DEFAULT_RULES, type RuleParams } from '../app/lib/builtinSigns';
 import { makeItems, score, tuneSynth, type Item, type SynthReport } from '../app/lib/synthEval';
 import { CONDITIONS, people } from '../app/lib/synthHand';
 

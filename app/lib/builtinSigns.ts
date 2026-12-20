@@ -101,11 +101,28 @@ export interface RuleParams {
   openPinchMin: number;
 }
 
-// Nine values were moved one grid step from their first hand-set values by tuning on the TUNE
-// half of the synthetic-hand benchmark (npm run benchmark:synth, docs/benchmark-synthetic.json):
-// a change was kept only if no false accept or wrong sign rose and the drawn guide shapes still
-// read right. Synthetic hands, not patients; the first values are kept in that script.
+/** Thresholds the live app uses: the hand-set values behind the measured webcam result. */
 export const DEFAULT_RULES: Readonly<RuleParams> = Object.freeze({
+  upReach: 0.38,
+  upOut: 1.1,
+  downReach: 0.3,
+  downOut: 1.0,
+  thumbOutGap: 0.45,
+  thumbOutReach: 0.4,
+  thumbLongReach: 0.5,
+  thumbDirCos: 0.75,
+  bunchMax: 0.28,
+  bunchTipsOut: 1.0,
+  okPinch: 0.3,
+  fistThumbGapMax: 0.6,
+  openPinchMin: 0.45,
+});
+
+// Candidate thresholds: nine values moved one grid step by tuning on the TUNE half of the
+// synthetic-hand benchmark (npm run benchmark:synth, docs/benchmark-synthetic.json), kept only if
+// no false accept or wrong sign rose. Synthetic hands, not people: they become the default only
+// after the team accuracy test on real webcams agrees (docs/TEAM_ACCURACY_TEST.md).
+export const SYNTH_TUNED_RULES: Readonly<RuleParams> = Object.freeze({
   upReach: 0.42,
   upOut: 1.15,
   downReach: 0.26,

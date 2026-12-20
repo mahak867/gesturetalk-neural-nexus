@@ -28,6 +28,13 @@ import { Ring } from './Ring';
 import { BUILTINS, builtinOutput, type BuiltinSign } from '../lib/builtinSigns';
 import { SignPicture } from './SignPicture';
 import { addCalTrials, compareRules, type CalTrial } from '../lib/conformal';
+import { attachScores, cleanLabel, DEFAULT_TESTER, deviceLabel, inputTypeOf, MAX_LABEL } from '../lib/pooled';
+import { load, save } from '../lib/storage';
+import { TeamResults } from './TeamResults';
+
+const TESTER_KEY = 'gt.testerLabel';
+/** Quick picks for the test condition; any text can be typed. */
+const CONDITIONS = ['Good light', 'Dim light', 'Weaker hand'];
 
 /** Time to read the prompt before "Go". */
 const READY_MS = 2000;
@@ -94,6 +101,12 @@ export function AccuracyTest({ onClose, extraSigns = NO_EXTRA }: { onClose: () =
   const picked = allSigns.filter((s) => !chosen || chosen.has(s.id));
   const [perSign, setPerSign] = useState(DEFAULT_PLAN.perSign);
   const [nonSigns, setNonSigns] = useState(true);
+  const [tester, setTesterState] = useState(() => load(TESTER_KEY, DEFAULT_TESTER, (v): v is string => typeof v === 'string'));
+  const setTester = (v: string) => {
+    setTesterState(v.slice(0, MAX_LABEL));
+    save(TESTER_KEY, v.slice(0, MAX_LABEL));
+  };
+  const [condition, setCondition] = useState(CONDITIONS[0]);
 
   // ── run ──
   const [stage, setStage] = useState<Stage>('setup');
@@ -129,6 +142,11 @@ export function AccuracyTest({ onClose, extraSigns = NO_EXTRA }: { onClose: () =
       signs: picked,
       trials: planTrials(picked, plan),
       results: [],
+      tester: cleanLabel(tester) || DEFAULT_TESTER,
+      condition: cleanLabel(condition) || undefined,
+      inputType: inputTypeOf(kind),
+      device: deviceLabel(typeof navigator === 'undefined' ? null : navigator.userAgent),
+      appVersion: process.env.NEXT_PUBLIC_APP_VERSION || undefined,
     });
     recorded.current = -1;
     setIdx(0);
@@ -280,9 +298,14 @@ export function AccuracyTest({ onClose, extraSigns = NO_EXTRA }: { onClose: () =
           inputName={kind ? INPUT_NAMES[kind] : null}
           simulated={simulated}
           person={active?.name ?? null}
+          tester={tester}
+          setTester={setTester}
+          condition={condition}
+          setCondition={setCondition}
           onStart={start}
         />
       )}
+      {stage === 'setup' && <TeamResults />}
 
       {stage === 'run' && trial && (
         <div className="teach-body">
@@ -426,6 +449,10 @@ function Setup(p: {
   inputName: string | null;
   simulated: boolean;
   person: string | null;
+  tester: string;
+  setTester: (s: string) => void;
+  condition: string;
+  setCondition: (s: string) => void;
   onStart: () => void;
 }) {
   const isOn = (id: string) => !p.chosen || p.chosen.has(id);
@@ -480,6 +507,23 @@ function Setup(p: {
         <p className="mono text-[13px] text-[var(--ink-2)]">{trials} turns · about {minutes} min</p>
       </section>
 
+      <section className="card grid gap-3 p-6" aria-label="Tester and condition">
+        <label className="grid gap-1.5 text-[15px]">
+          <span className="eyebrow">Tester label (for team results)</span>
+          <input className="rounded-xl border border-[var(--line)] bg-[var(--card)] px-3 py-2" value={p.tester} maxLength={MAX_LABEL} onChange={(e) => p.setTester(e.target.value)} />
+          <span className="text-[13.5px] text-[var(--ink-2)]">A team label such as “Tester 2”. Never a patient’s name. It goes in the downloaded file.</span>
+        </label>
+        <div className="grid gap-1.5">
+          <span className="eyebrow">Condition</span>
+          <div className="flex flex-wrap items-center gap-2">
+            {CONDITIONS.map((c) => (
+              <button key={c} type="button" className="chip" aria-pressed={p.condition === c} onClick={() => p.setCondition(c)}>{c}</button>
+            ))}
+            <input aria-label="Other condition" className="min-w-0 flex-1 rounded-xl border border-[var(--line)] bg-[var(--card)] px-3 py-1.5 text-[15px]" value={p.condition} maxLength={MAX_LABEL} onChange={(e) => p.setCondition(e.target.value)} />
+          </div>
+        </div>
+      </section>
+
       {!p.connected && <p role="alert" className="rounded-xl bg-[var(--signal-wash)] p-3">Connect the hand camera or the glove first (on the Talk screen).</p>}
       {p.connected && p.simulated && (
         <p role="status" className="rounded-xl bg-[var(--signal-wash)] p-3">The demo glove is connected. Results will be marked as simulated, not a real person.</p>
@@ -503,6 +547,7 @@ function calTrialsOf(results: TrialResult[], taught: Set<string>): CalTrial[] {
 function Results({ session, labelOf, onAgain, simulated }: { session: Session; labelOf: (id: string | null) => string; onAgain: () => void; simulated: boolean }) {
   const m = useMemo(() => scoreTrials(session.results, session.signs), [session]);
   const summary = useMemo(() => summaryText(session, m), [session, m]);
+  const { active } = useProfiles();
   const [copied, setCopied] = useState(false);
   const pct = (x: number | null) => (x === null ? '–' : `${Math.round(x * 100)}%`);
 
@@ -515,11 +560,15 @@ function Results({ session, labelOf, onAgain, simulated }: { session: Session; l
     }
   };
   const download = () => {
-    const blob = new Blob([JSON.stringify(sessionJson(session), null, 2)], { type: 'application/json' });
+    // Conformal scores (numbers only, no movement) let the team check the false-yes limit across people.
+    const templates = (active?.signs ?? []).filter((s) => s.samples.length > 0).map((s) => ({ id: s.id, samples: s.samples }));
+    const scored = { ...session, results: attachScores(session.results, templates, session.strictness ?? 1) };
+    const blob = new Blob([JSON.stringify(sessionJson(scored), null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `gesturetalk-accuracy-${new Date(session.startedAt).toISOString().slice(0, 16).replace(/[:T]/g, '-')}.json`;
+    const tag = (x?: string) => (x ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    a.download = `gesturetalk-accuracy-${[tag(session.tester), tag(session.condition)].filter(Boolean).map((x) => x + '-').join('')}${new Date(session.startedAt).toISOString().slice(0, 16).replace(/[:T]/g, '-')}.json`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };

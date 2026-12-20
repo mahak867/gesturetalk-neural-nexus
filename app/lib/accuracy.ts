@@ -47,6 +47,10 @@ export interface TrialResult {
   skipped?: boolean;
   /** The movement seen, resampled, for the conformal comparison (kept off the download). */
   seq?: number[][];
+  /** Conformal score per taught sign (0 = perfect, 1 = at the edge), for the team check (pooled.ts). */
+  scores?: Record<string, number>;
+  /** What the old reject rule accepted for this movement (pooled.ts). */
+  ruleId?: string | null;
 }
 
 export type Outcome = 'correct' | 'wrong' | 'missed' | 'refused' | 'false-accept' | 'skipped';
@@ -248,6 +252,16 @@ export interface Session {
   signs: TestSign[];
   trials: PlannedTrial[];
   results: TrialResult[];
+  /** The tester's team label, e.g. "Tester 2". Never a patient's name. */
+  tester?: string;
+  /** Test condition, e.g. "good light" or "dim light". */
+  condition?: string;
+  /** Input type in plain words: "hand camera", "glove" or "eyes". */
+  inputType?: string;
+  /** Coarse browser and system, e.g. "Chrome 131 on Windows". */
+  device?: string;
+  /** App version (package version, plus git commit when known). */
+  appVersion?: string;
 }
 
 const pct = (x: number | null) => (x === null ? '–' : `${Math.round(x * 100)}%`);
@@ -285,9 +299,15 @@ export function sessionJson(s: Session) {
   const m = scoreTrials(s.results, s.signs);
   return {
     gesturetalkAccuracy: 1,
+    appVersion: s.appVersion ?? null,
+    tester: s.tester ?? null,
+    condition: s.condition ?? null,
+    date: new Date(s.startedAt).toISOString().slice(0, 10),
     startedAt: new Date(s.startedAt).toISOString(),
     endedAt: s.endedAt ? new Date(s.endedAt).toISOString() : null,
     input: s.input,
+    inputType: s.inputType ?? null,
+    device: s.device ?? null,
     simulated: !!s.simulated,
     people: s.people,
     strictness: s.strictness ?? null,

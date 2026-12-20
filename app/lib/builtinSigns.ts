@@ -73,6 +73,50 @@ const FINGERS: [number, number, number][] = [
 
 type State = 'up' | 'down' | '?';
 
+/**
+ * The thresholds the shape rules use, in palm lengths or ratios. They are kept in one place so
+ * a benchmark can measure them on public data and tune them on a training split only.
+ */
+export interface RuleParams {
+  /** A finger is up when its tip is at least this far from its knuckle… */
+  upReach: number;
+  /** …and its tip is this much further from the wrist than its middle joint. */
+  upOut: number;
+  /** A finger is down when its tip is this close to its knuckle… */
+  downReach: number;
+  /** …or its tip is no further from the wrist than this times its middle joint. */
+  downOut: number;
+  thumbOutGap: number;
+  thumbOutReach: number;
+  /** A thumb must be this long to point up or down. */
+  thumbLongReach: number;
+  /** How straight up or down the thumb must point (vertical share of its direction). */
+  thumbDirCos: number;
+  bunchMax: number;
+  bunchTipsOut: number;
+  okPinch: number;
+  /** A fist whose thumb is held further than this from the index knuckle is not a fist. */
+  fistThumbGapMax: number;
+  /** An open hand needs the thumb at least this far from the index tip. */
+  openPinchMin: number;
+}
+
+export const DEFAULT_RULES: Readonly<RuleParams> = Object.freeze({
+  upReach: 0.38,
+  upOut: 1.1,
+  downReach: 0.3,
+  downOut: 1.0,
+  thumbOutGap: 0.45,
+  thumbOutReach: 0.4,
+  thumbLongReach: 0.5,
+  thumbDirCos: 0.75,
+  bunchMax: 0.28,
+  bunchTipsOut: 1.0,
+  okPinch: 0.3,
+  fistThumbGapMax: 0.6,
+  openPinchMin: 0.45,
+});
+
 export interface HandReading {
   fingers: State[]; // index, middle, ring, little
   thumbOut: boolean;
@@ -87,7 +131,7 @@ export interface HandReading {
 }
 
 /** Reads finger states from hand points. x is scaled by the picture's width/height so distances are true. */
-export function readHand(lm: Point[], aspect = 4 / 3): HandReading | null {
+export function readHand(lm: Point[], aspect = 4 / 3, k: RuleParams = DEFAULT_RULES): HandReading | null {
   if (!lm || lm.length < 21) return null;
   const p = lm.map((q) => ({ x: q.x * aspect, y: q.y }));
   const d = (a: number, b: number) => Math.hypot(p[a].x - p[b].x, p[a].y - p[b].y);
@@ -96,13 +140,13 @@ export function readHand(lm: Point[], aspect = 4 / 3): HandReading | null {
   const fingers = FINGERS.map(([m, pip, t]): State => {
     const reach = d(m, t) / palm;
     const out = d(0, t) / Math.max(1e-6, d(0, pip));
-    if (reach >= 0.38 && out >= 1.1) return 'up';
-    if (reach <= 0.3 || out < 1.0) return 'down';
+    if (reach >= k.upReach && out >= k.upOut) return 'up';
+    if (reach <= k.downReach || out < k.downOut) return 'down';
     return '?';
   });
   const thumbReach = d(2, 4) / palm;
   const thumbGap = d(4, 5) / palm;
-  const thumbOut = thumbGap >= 0.45 && thumbReach >= 0.4;
+  const thumbOut = thumbGap >= k.thumbOutGap && thumbReach >= k.thumbOutReach;
   const vy = (p[4].y - p[2].y) / Math.max(1e-6, d(2, 4));
   // Up or down only when the thumb is long and its tip reaches past every finger along the
   // thumb's own line (so a tilted thumbs-up still counts).
@@ -110,8 +154,8 @@ export function readHand(lm: Point[], aspect = 4 / 3): HandReading | null {
   const ux = (p[4].x - p[2].x) / len, uy = (p[4].y - p[2].y) / len;
   const along = (q: { x: number; y: number }) => (q.x - p[2].x) * ux + (q.y - p[2].y) * uy;
   const pastFingers = [6, 7, 8, 10, 11, 12, 14, 15, 16, 18, 19, 20].every((i) => along(p[i]) < along(p[4]));
-  const long = thumbReach >= 0.5 && pastFingers;
-  const thumbDir: -1 | 0 | 1 = long && vy < -0.75 ? 1 : long && vy > 0.75 ? -1 : 0;
+  const long = thumbReach >= k.thumbLongReach && pastFingers;
+  const thumbDir: -1 | 0 | 1 = long && vy < -k.thumbDirCos ? 1 : long && vy > k.thumbDirCos ? -1 : 0;
   const tips = [4, 8, 12, 16, 20].map((i) => p[i]);
   const cx = tips.reduce((s, q) => s + q.x, 0) / 5, cy = tips.reduce((s, q) => s + q.y, 0) / 5;
   const bunch = Math.max(...tips.map((q) => Math.hypot(q.x - cx, q.y - cy))) / palm;
@@ -120,22 +164,22 @@ export function readHand(lm: Point[], aspect = 4 / 3): HandReading | null {
 }
 
 /** The built-in hand shape the points show, or null when it is none of them or unclear. */
-export function classifyPose(lm: Point[], aspect = 4 / 3): PoseId | null {
-  const r = readHand(lm, aspect);
+export function classifyPose(lm: Point[], aspect = 4 / 3, k: RuleParams = DEFAULT_RULES): PoseId | null {
+  const r = readHand(lm, aspect, k);
   if (!r) return null;
   const [i, m, g, l] = r.fingers;
   const up = (s: State) => s === 'up';
   const down = (s: State) => s === 'down';
-  if (r.bunch < 0.28 && r.tipsOut >= 1.0) return 'bunched';
-  if (r.pinch < 0.3 && up(m) && up(g) && up(l)) return 'ok';
+  if (r.bunch < k.bunchMax && r.tipsOut >= k.bunchTipsOut) return 'bunched';
+  if (r.pinch < k.okPinch && up(m) && up(g) && up(l)) return 'ok';
   if (r.fingers.every(down)) {
     if (r.thumbDir === 1) return 'thumbUp';
     if (r.thumbDir === -1) return 'thumbDown';
     // A fist's thumb often rests across the fingers; only a thumb held well away is not a fist.
-    return r.thumbGap >= 0.6 ? null : 'fist';
+    return r.thumbGap >= k.fistThumbGapMax ? null : 'fist';
   }
   if (r.thumbDir !== 0) return null;
-  if (up(i) && up(m) && up(g) && up(l)) return r.pinch >= 0.45 ? 'open' : null;
+  if (up(i) && up(m) && up(g) && up(l)) return r.pinch >= k.openPinchMin ? 'open' : null;
   if (up(i) && up(m) && up(g) && down(l)) return 'three';
   if (up(i) && up(m) && down(g) && down(l)) return 'two';
   if (up(i) && down(m) && down(g) && down(l)) return 'point';

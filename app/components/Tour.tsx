@@ -1,7 +1,8 @@
 'use client';
 
-// The guided judge demo: eight presenter-paced steps that play the real app with scripted,
-// simulated input (the demo glove and synthetic eye readings). It never asks for the camera
+// The guided judge demo: nine presenter-paced steps that play the real app with scripted,
+// simulated input (the demo glove, synthetic eye readings and the Nurse screen's own
+// camera-free demos). It never asks for the camera
 // or the microphone. Step text and the scripted generators are in app/lib/tour.ts.
 
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
@@ -19,10 +20,12 @@ import type { GazeSelect } from '../lib/settings';
 import type { Shape } from '../lib/simulator';
 import { describeVoice } from '../lib/speech';
 import { BOARDS, LANGS, type Lang } from '../lib/vocab';
+import { wardDemo, type WardDemoCommand, type WardDemoEvent } from '../lib/wardDemo';
+import { loadWardLog } from '../lib/wardLog';
 import {
   AMBIGUOUS_SHAPE, blinkAt, CARER_QUESTIONS, DEMO_PROFILE_NAME, demoProfile, gazePath, recordShape, rng, sampleDriftDays,
-  simulatedGazeModel, syntheticEye, TEACH_SAMPLES, TEACH_SHAPE, TOUR_STEPS, tourKey, tourReducer, WATER_TEXT, YES_SHAPE,
-  type GazeKey, type TourAction, type TourNav, type TourStepId, type TourTab,
+  NURSE_ATTENTION_RUN, simulatedGazeModel, syntheticEye, TEACH_SAMPLES, TEACH_SHAPE, TOUR_STEPS, tourKey, tourReducer, WATER_TEXT,
+  YES_SHAPE, type GazeKey, type TourAction, type TourNav, type TourStepId, type TourTab,
 } from '../lib/tour';
 import { GazePointer } from './GazeLayer';
 import { Icon } from './Icon';
@@ -206,6 +209,7 @@ function StepPlayer({ id, api }: { id: TourStepId; api: React.RefObject<Api> }) 
       cancelled = true;
       current.current.tr.setCapture(null);
       current.current.tr.setSampleLog(null);
+      wardDemo.send({ kind: 'stop' });
     };
   }, [id, api]);
 
@@ -310,7 +314,19 @@ async function performAndRead(c: Ctx, s: Shape) {
   return c.api.current.tr.last;
 }
 
-// ---------------------------------------------------------------- the eight scripts
+/** Send a command to the Nurse screen, retrying until the part it needs is showing. */
+async function toWard(c: Ctx, cmd: WardDemoCommand, what: string) {
+  if (!(await c.until(() => wardDemo.send(cmd), 3000))) throw new Error(`the ${what} is not showing`);
+}
+
+/** Wait for the Nurse screen to report an event of this kind. */
+async function wardEvent<K extends WardDemoEvent['kind']>(c: Ctx, seen: WardDemoEvent[], kind: K, ms: number) {
+  const find = () => seen.find((e): e is Extract<WardDemoEvent, { kind: K }> => e.kind === kind);
+  await c.until(() => !!find(), ms);
+  return find() ?? null;
+}
+
+// ---------------------------------------------------------------- the scripts
 
 const SCRIPTS: Record<TourStepId, (c: Ctx) => Promise<void>> = {
   async why(c) {
@@ -460,6 +476,65 @@ const SCRIPTS: Record<TourStepId, (c: Ctx) => Promise<void>> = {
       t.status === 'harder' ? 'ok' : 'no',
     );
     c.log(`“Yes”, sample data: ${signTrend(steady).status}, so no nudge.`, 'ok');
+  },
+
+  async nurse(c) {
+    c.api.current.app.setTourSettings(BASE);
+    await showTab(c, 'ward');
+    const logBefore = loadWardLog().length;
+    const seen: WardDemoEvent[] = [];
+    const off = wardDemo.onEvent((e) => seen.push(e));
+    try {
+      // Attention check: the scripted "Run with misses", no camera.
+      await toWard(c, { kind: 'open', sub: 'screen' }, 'Nurse screen');
+      await c.sleep(300);
+      reveal(document.querySelector('[aria-label="Letters check"]'), !c.reduced);
+      await toWard(c, { kind: 'attention', run: NURSE_ATTENTION_RUN }, 'attention check');
+      c.log('Attention check, demo run with misses: 10 letters, the patient’s scripted yes signs read as responses.');
+      const att = await wardEvent(c, seen, 'attention-result', 30_000);
+      if (!att) throw new Error('the attention check gave no result');
+      c.log(
+        `Letters: ${att.errors} error${att.errors === 1 ? '' : 's'}, ${att.unclear} unclear${att.f4Errors == null ? '' : `; questions and command: ${att.f4Errors} error${att.f4Errors === 1 ? '' : 's'}`}. Screen result: “${att.label}”, for the nurse to act on, not a diagnosis.`,
+        'ok',
+      );
+      reveal(document.querySelector('[aria-label="Result"]'), !c.reduced);
+      await c.sleep(2500);
+
+      // Pain cue: the camera-free demo, a scripted resting face and then a grimace.
+      await toWard(c, { kind: 'open', sub: 'pain' }, 'Nurse screen');
+      await toWard(c, { kind: 'pain' }, 'pain cue');
+      c.log('Pain cue demo: 5 s of a scripted resting face as this patient’s baseline, then a scripted grimace.');
+      const asked = await wardEvent(c, seen, 'pain-asked', 15_000);
+      if (!asked) throw new Error('the pain cue did not ask');
+      c.log(`The grimace lasted 2 s above the line: cue level ${asked.level.toFixed(1)} of 10, so it asked “Are you in pain?”.`, 'ok');
+      reveal(document.querySelector('[aria-label="Are you in pain"]'), !c.reduced);
+      const answered = await wardEvent(c, seen, 'pain-answered', 10_000);
+      c.log(
+        answered
+          ? `Scripted long blink → ${answered.answer === 'yes' ? 'yes, pain confirmed; the pain board opens to show how bad and where' : answered.answer}.`
+          : 'No answer from the scripted patient.',
+        answered?.answer === 'yes' ? 'ok' : 'no',
+      );
+      await c.sleep(2000);
+
+      // Handoff summary as an offline QR code.
+      await toWard(c, { kind: 'open', sub: 'handoff' }, 'Nurse screen');
+      await c.sleep(400);
+      await toWard(c, { kind: 'handoff-qr', show: true }, 'handoff summary');
+      const qr = await wardEvent(c, seen, 'handoff-qr', 3000);
+      if (!qr) throw new Error('the handoff QR code did not appear');
+      reveal(document.querySelector('[aria-label="QR code of the handoff text"]'), !c.reduced);
+      c.log(
+        qr.version != null
+          ? `Shift handoff (SBAR) from this device’s records, as a QR code (version ${qr.version}${qr.cut ? ', text cut to fit' : ''}): the next nurse’s phone reads it with no network.`
+          : 'Shift handoff (SBAR) from this device’s records: too long for one QR code here, so Copy or Print would be used.',
+        qr.version != null ? 'ok' : 'info',
+      );
+      const added = loadWardLog().length - logBefore;
+      c.log(added > 0 ? `${added} entr${added === 1 ? 'y was' : 'ies were'} added to the bedside log during this step.` : 'Bedside log: nothing from this demo was saved.', added > 0 ? 'no' : 'ok');
+    } finally {
+      off();
+    }
   },
 
   async privacy(c) {

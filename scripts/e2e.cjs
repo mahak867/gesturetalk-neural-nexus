@@ -1,6 +1,6 @@
 // End-to-end test of the real app in Chromium, driven by the built-in demo glove.
 //   npm run build && npm start &   then   npm run e2e   (E2E_URL defaults to http://localhost:3000)
-// Covers: the 8-step guided demo (?tour=1) end to end, with no camera or microphone request →
+// Covers: the 9-step guided demo (?tour=1) end to end, with no camera or microphone request →
 // demo glove → calibrate → teach signs → translate → reject unknown →
 // emergency alarm → phrase board → message bar → Speak / Show / Flip → History in Tamil →
 // Help from every screen → hands-free board navigation → accessibility
@@ -181,9 +181,9 @@ async function walkGuidedDemo(browser, axeFor) {
   const tour = page.getByRole('region', { name: 'Guided tour' });
   const log = () => tour.getByRole('status', { name: 'What the demo did' }).innerText();
   const said = async () => JSON.parse(await page.evaluate(() => localStorage.getItem('gt.history') || '[]')).map((h) => h.text);
-  const played = async (n, id) => {
-    await page.locator(`section[data-step="${id}"] [data-state="done"]`).waitFor({ timeout: 45000 });
-    check(await tour.getByText(`Step ${n} of 8`).isVisible(), `guided demo step ${n} (${id}) plays to the end`);
+  const played = async (n, id, timeout = 45000) => {
+    await page.locator(`section[data-step="${id}"] [data-state="done"]`).waitFor({ timeout });
+    check(await tour.getByText(`Step ${n} of 9`).isVisible(), `guided demo step ${n} (${id}) plays to the end`);
     const text = await log();
     check(!text.includes('stopped early'), `step ${id} ran without stopping early${text.includes('stopped early') ? ': ' + text : ''}`);
     return text;
@@ -243,8 +243,16 @@ async function walkGuidedDemo(browser, axeFor) {
   await played(7, 'drift');
 
   await next();
-  text = await played(8, 'privacy');
-  check(text.includes('never turned on'), 'step 8 reports the camera and microphone stayed off');
+  text = await played(8, 'nurse', 70000);
+  check(/Screen result: “/.test(text), 'step 8 runs the attention check demo to a result');
+  check(text.includes('so it asked “Are you in pain?”'), 'step 8 runs the pain cue demo until it asks');
+  check(text.includes('pain confirmed'), 'step 8 confirms pain with the scripted long blink');
+  check(await page.getByRole('img', { name: 'QR code of the handoff text' }).isVisible(), 'step 8 shows the handoff summary as a QR code');
+  check(text.includes('nothing from this demo was saved'), 'step 8 saves nothing to the bedside log');
+
+  await next();
+  text = await played(9, 'privacy');
+  check(text.includes('never turned on'), 'step 9 reports the camera and microphone stayed off');
   check(await tour.getByRole('button', { name: 'Finish' }).isVisible(), 'the last step offers Finish');
 
   await page.keyboard.press('Escape');

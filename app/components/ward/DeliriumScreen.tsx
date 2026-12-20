@@ -17,6 +17,7 @@ import {
 } from '../../lib/attentionCheck';
 import { BlinkSelect } from '../../lib/gaze';
 import { speak, stopSpeaking } from '../../lib/speech';
+import { wardDemo, type WardDemoCommand } from '../../lib/wardDemo';
 import { addWardEntry } from '../../lib/wardLog';
 import type { Lang } from '../../lib/vocab';
 
@@ -57,6 +58,9 @@ export function DeliriumScreen() {
   const [eyesClosed, setEyesClosed] = useState(false);
   const [saved, setSaved] = useState(false);
   const run = useRef<{ start: number; period: number; events: ResponseEvent[] }>({ start: 0, period: LETTER_MS, events: [] });
+  /** The scripted run the guided demo started here (null: none). It also answers Feature 4 from the script. */
+  const tourRun = useRef<DemoRun | null>(null);
+  const tourReported = useRef(false);
 
   const say1 = useCallback(
     (text: string, l: Lang) => speak(text, { lang: l, rate: settings.rate, voiceURI: l === settings.lang ? settings.voiceURI : '' }),
@@ -139,8 +143,18 @@ export function DeliriumScreen() {
   const lagFor = (period: number) => (RESPONSE_LAG_MS * period) / LETTER_MS;
   const finishLetters = useCallback(() => {
     const r = run.current;
-    setResponses(assignResponses(r.events, r.start, r.period, lagFor(r.period)));
+    const got = assignResponses(r.events, r.start, r.period, lagFor(r.period));
+    setResponses(got);
     setLetterIdx(-1);
+    const t = tourRun.current;
+    if (t && camIcu({ f1: t.f1, f2: scoreLetters(got), rass: t.rass, f4: null }).next === 'f4') {
+      // Guided demo: the scripted patient answers the Feature 4 questions too (as "Ask the questions" does in a demo run).
+      setAnswers(t.f4);
+      setCommand(t.command);
+      setQIdx(F4_QUESTIONS.length);
+      setPhase('done');
+      return;
+    }
     setPhase('review');
   }, []);
 
@@ -172,11 +186,11 @@ export function DeliriumScreen() {
     };
   }, [phase, mode, demo, say1, finishLetters]);
 
-  const startLetters = () => {
-    run.current = { start: Date.now(), period: mode === 'demo' ? DEMO_PERIOD : LETTER_MS, events: [] };
-    if (mode === 'demo') {
-      setF1(demo.f1);
-      setRass(demo.rass);
+  const startLetters = (m: Mode = mode, d: DemoRun = demo) => {
+    run.current = { start: Date.now(), period: m === 'demo' ? DEMO_PERIOD : LETTER_MS, events: [] };
+    if (m === 'demo') {
+      setF1(d.f1);
+      setRass(d.rass);
     }
     setResponses(null);
     setSeen(null);
@@ -233,6 +247,7 @@ export function DeliriumScreen() {
   };
   const reset = () => {
     stopSpeaking();
+    tourRun.current = null;
     setPhase('setup');
     setLetterIdx(-1);
     setResponses(null);
@@ -246,6 +261,43 @@ export function DeliriumScreen() {
       setRass(null);
     }
   };
+
+  // ── the guided demo: run the scripted demo on request, report its result, and stop cleanly ──
+  const onTour = useRef<(cmd: WardDemoCommand) => boolean>(() => false);
+  useEffect(() => {
+    onTour.current = (cmd) => {
+      if (cmd.kind === 'attention') {
+        const d = DEMO_RUNS.find((x) => x.id === cmd.run) ?? DEMO_RUNS[0];
+        stopSpeaking();
+        tourRun.current = d;
+        tourReported.current = false;
+        setMode('demo');
+        setDemo(d);
+        startLetters('demo', d);
+        return true;
+      }
+      if (cmd.kind === 'stop' && tourRun.current) {
+        tourRun.current = null;
+        reset();
+        setMode('signs');
+        setDemo(DEMO_RUNS[0]);
+        setF1(null);
+        setRass(null);
+        return true;
+      }
+      return false;
+    };
+  });
+  useEffect(() => wardDemo.onCommand((cmd) => onTour.current(cmd)), []);
+  useEffect(() => {
+    const t = tourRun.current;
+    if (!t || tourReported.current || !f2 || (phase !== 'review' && phase !== 'done')) return;
+    if (result.status === 'incomplete') return;
+    tourReported.current = true;
+    wardDemo.emit({
+      kind: 'attention-result', run: t.id, errors: f2.errors, unclear: f2.unclear, f4Errors: f4 ? f4.errors : null, status: result.status, label: result.label,
+    });
+  }, [phase, f2, f4, result.status, result.label]);
 
   const running = phase === 'letters';
   const tone = result.status === 'positive' ? 'var(--alarm)' : result.status === 'negative' ? 'var(--yes)' : 'var(--ink-3)';
@@ -319,7 +371,7 @@ export function DeliriumScreen() {
               <button type="button" className="btn" onClick={() => say1(`${INSTRUCTIONS.letters[lang]} ${INSTRUCTIONS.yesSign[lang]}`, lang)}>
                 Read instructions aloud
               </button>
-              <button type="button" className="btn btn--ink" onClick={startLetters} disabled={mode === 'signs' && input === 'none'}>
+              <button type="button" className="btn btn--ink" onClick={() => startLetters()} disabled={mode === 'signs' && input === 'none'}>
                 Start letters
               </button>
             </div>
@@ -380,7 +432,7 @@ export function DeliriumScreen() {
                   ? 'attention intact (0-2 errors)'
                   : 'not readable enough: repeat, or correct by hand'}
             </p>
-            {phase === 'review' && <button type="button" className="btn justify-self-start" onClick={startLetters}>Repeat letters</button>}
+            {phase === 'review' && <button type="button" className="btn justify-self-start" onClick={() => startLetters()}>Repeat letters</button>}
           </div>
         )}
       </section>

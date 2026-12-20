@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../../hooks/useApp';
 import { useTranslator } from '../../hooks/useTranslator';
 import { useProfiles } from '../../hooks/useProfiles';
@@ -8,6 +8,7 @@ import { buildHandoff, handoffText, HANDOFF_NOTE, HANDOFF_PERIODS, HEADINGS, SBA
 import { qrPath, textToQr } from '../../lib/qr';
 import { loadWardLog } from '../../lib/wardLog';
 import { fhirFileName, handoffToFhir } from '../../lib/fhir';
+import { wardDemo } from '../../lib/wardDemo';
 
 // Print only the summary card, on plain white paper.
 const PRINT_CSS = `@media print {
@@ -34,6 +35,31 @@ export function HandoffSummary() {
   );
   const text = useMemo(() => handoffText(h), [h]);
   const qr = useMemo(() => (showQr ? textToQr(handoffText(h, { localHeadings: false })) : null), [showQr, h]);
+
+  // The guided demo shows the QR code without clicking, reports it, and hides it again when its step ends.
+  const tourQr = useRef<'idle' | 'asked' | 'shown'>('idle');
+  useEffect(
+    () =>
+      wardDemo.onCommand((cmd) => {
+        if (cmd.kind === 'handoff-qr') {
+          tourQr.current = cmd.show ? 'asked' : 'idle';
+          setShowQr(cmd.show);
+          return true;
+        }
+        if (cmd.kind === 'stop' && tourQr.current !== 'idle') {
+          tourQr.current = 'idle';
+          setShowQr(false);
+          return true;
+        }
+        return false;
+      }),
+    [],
+  );
+  useEffect(() => {
+    if (tourQr.current !== 'asked' || !showQr) return;
+    tourQr.current = 'shown';
+    wardDemo.emit({ kind: 'handoff-qr', version: qr ? qr.code.version : null, cut: qr?.cut ?? false });
+  }, [showQr, qr]);
 
   const refresh = () => { setSnap({ now: Date.now(), ward: loadWardLog() }); setCopied(false); };
   const copy = async () => {

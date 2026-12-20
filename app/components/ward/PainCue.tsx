@@ -16,6 +16,7 @@ import {
 } from '../../lib/painCue';
 import { speak } from '../../lib/speech';
 import { pick, type Text } from '../../lib/vocab';
+import { wardDemo, type WardDemoCommand } from '../../lib/wardDemo';
 import { addWardEntry, recentWardEntries, type WardEntry } from '../../lib/wardLog';
 import { PainBoard } from '../PainBoard';
 
@@ -35,6 +36,8 @@ const HOW_TO_ANSWER: Text = {
 const ANSWER_MS = 20_000;
 /** In the demo, the scripted grimace starts this long after the resting capture ends, ms. */
 const DEMO_GRIMACE_AFTER = 4000;
+/** In the guided demo, the grimace starts at once ("Demo: grimace now"). */
+const TOUR_GRIMACE_AFTER = 300;
 
 const fontFor = (l: string) => (l === 'ta' ? 'f-ta' : l === 'hi' ? 'f-hi' : '');
 const time = (at: number) => new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
@@ -99,6 +102,9 @@ export function PainCue() {
   const askRef = useRef<{ level: number; t: number } | null>(null);
   const lastUi = useRef(0);
   const demo = useRef<DemoState>(NO_DEMO);
+  /** True while the guided demo runs the demo here: its answer is not saved to the bedside log. */
+  const tourDemo = useRef(false);
+  const [inTour, setInTour] = useState(false);
   const settingsRef = useRef(settings);
   const sensRef = useRef(sensitivity);
   useEffect(() => { settingsRef.current = settings; }, [settings]);
@@ -114,8 +120,11 @@ export function PainCue() {
       const a = askRef.current;
       if (!a || phaseRef.current !== 'asking') return;
       askRef.current = null;
-      addWardEntry({ kind: 'pain-cue', at: Date.now(), level: a.level, confirmed });
-      setLog(recentCues());
+      if (tourDemo.current) wardDemo.emit({ kind: 'pain-answered', answer: confirmed, level: a.level });
+      else {
+        addWardEntry({ kind: 'pain-cue', at: Date.now(), level: a.level, confirmed });
+        setLog(recentCues());
+      }
       setAsked(null);
       setBlinkHeld(0);
       go(confirmed === 'yes' ? 'board' : 'watching');
@@ -148,7 +157,7 @@ export function PainCue() {
           detector.current = new PainCueDetector(b, { threshold: SENSITIVITY[sensRef.current] });
           setUnsteady(b.unsteady);
           setBaselineProgress(1);
-          if (demo.current.timer) demo.current.grimaceAt = t + DEMO_GRIMACE_AFTER;
+          if (demo.current.timer) demo.current.grimaceAt = t + (tourDemo.current ? TOUR_GRIMACE_AFTER : DEMO_GRIMACE_AFTER);
           go('watching');
         }
         return;
@@ -163,6 +172,7 @@ export function PainCue() {
         go('asking');
         const s = settingsRef.current;
         speak(ASK[s.lang], { lang: s.lang, rate: s.rate, voiceURI: s.voiceURI });
+        if (tourDemo.current) wardDemo.emit({ kind: 'pain-asked', level: r.level });
         navigator.vibrate?.(80);
         // Demo: the scripted patient answers yes with a long blink a moment later.
         if (demo.current.timer) demo.current.blinkAt = t + 2500;
@@ -236,6 +246,27 @@ export function PainCue() {
     go('idle');
   };
 
+  // The guided demo starts the camera-free demo here, and stops it when the step ends.
+  const onTour = useRef<(cmd: WardDemoCommand) => boolean>(() => false);
+  useEffect(() => {
+    onTour.current = (cmd) => {
+      if (cmd.kind === 'pain') {
+        tourDemo.current = true;
+        setInTour(true);
+        void begin('demo');
+        return true;
+      }
+      if (cmd.kind === 'stop' && tourDemo.current) {
+        tourDemo.current = false;
+        setInTour(false);
+        stop();
+        return true;
+      }
+      return false;
+    };
+  });
+  useEffect(() => wardDemo.onCommand((cmd) => onTour.current(cmd)), []);
+
   const changeSensitivity = (s: Sensitivity) => {
     setSensitivity(s);
     sensRef.current = s;
@@ -265,10 +296,10 @@ export function PainCue() {
 
         {phase === 'idle' && (
           <div className="flex flex-wrap gap-2">
-            <button type="button" className="btn btn--ink" disabled={!cameraSupported} onClick={() => void begin('camera')}>
+            <button type="button" className="btn btn--ink" disabled={!cameraSupported} onClick={() => { tourDemo.current = false; setInTour(false); void begin('camera'); }}>
               Start camera
             </button>
-            <button type="button" className="btn" onClick={() => void begin('demo')}>
+            <button type="button" className="btn" onClick={() => { tourDemo.current = false; setInTour(false); void begin('demo'); }}>
               Try the demo (no camera)
             </button>
           </div>
@@ -353,7 +384,11 @@ export function PainCue() {
           {lang !== 'en' && <p className="text-[20px] text-[var(--ink-2)]">{ASK.en}</p>}
           <p lang={lang} className={`text-[18px] ${fontFor(lang)}`}>{HOW_TO_ANSWER[lang]}</p>
           <Meter label="Eyes closed (1 s = yes)" value={Math.min(1, blinkHeld / 1000)} max={1} />
-          {source === 'demo' && <p className="text-[var(--ink-2)]">Demo: the scripted patient answers with a long blink.</p>}
+          {source === 'demo' && (
+            <p className="text-[var(--ink-2)]">
+              Demo: the scripted patient answers with a long blink.{inTour && ' Guided demo answers are not saved.'}
+            </p>
+          )}
           <div className="flex flex-wrap gap-2">
             <button type="button" className="btn btn--ink" onClick={() => answer('yes')}>Nurse: Yes, in pain</button>
             <button type="button" className="btn" onClick={() => answer('no')}>Nurse: No</button>

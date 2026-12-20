@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { parseFrame, type Frame } from '../lib/sensors';
 import { DemoGlove, type Shape } from '../lib/simulator';
 import { GLOVE_BATTERY, GLOVE_COMMAND, GLOVE_FRAME, GLOVE_SERVICE, parseBattery } from '../lib/glove';
@@ -8,6 +8,8 @@ import type { CameraMode } from '../lib/camera';
 import type { CameraRun, FaceObservation } from '../lib/cameraSource';
 import type { HandStats } from '../lib/cameraCoach';
 import { keepInPage, releaseVideo } from '../lib/videoHolder';
+
+const noSubscribe = () => () => {};
 
 export type GloveSource = 'none' | 'ble' | 'demo' | 'camera';
 export type GloveStatus = 'idle' | 'connecting' | 'connected' | 'reconnecting' | 'error';
@@ -51,7 +53,8 @@ export function GloveProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<GloveStatus>('idle');
   const [battery, setBattery] = useState<number | null>(null);
   const [error, setError] = useState('');
-  const [bleSupported, setBleSupported] = useState(true);
+  // Read once on the client; the server render assumes support so hydration matches.
+  const bleSupported = useSyncExternalStore(noSubscribe, () => 'bluetooth' in navigator, () => true);
   const listeners = useRef(new Set<Listener>());
   const faceListeners = useRef(new Set<FaceListener>());
   const latest = useRef<Frame | null>(null);
@@ -64,12 +67,7 @@ export function GloveProvider({ children }: { children: ReactNode }) {
   const [cameraMode, setCameraMode] = useState<CameraMode | null>(null);
   const [cameraVideo, setCameraVideo] = useState<HTMLVideoElement | null>(null);
   const [tracking, setTracking] = useState(false);
-  const [cameraSupported, setCameraSupported] = useState(true);
-
-  useEffect(() => {
-    setBleSupported('bluetooth' in navigator);
-    setCameraSupported(!!navigator.mediaDevices?.getUserMedia);
-  }, []);
+  const cameraSupported = useSyncExternalStore(noSubscribe, () => !!navigator.mediaDevices?.getUserMedia, () => true);
 
   const emit = useCallback((f: Frame) => {
     latest.current = f;

@@ -23,6 +23,7 @@ export const CLEARED_ITEMS: { key: string; what: string }[] = [
   { key: 'gt.conformalTrials', what: 'Calibration turns for the false-yes limit' },
   { key: 'gt.gazeModel.v3', what: 'Eye-pointing calibration' },
   { key: 'gt.settings', what: 'Bed and patient details, and all settings' },
+  { key: 'gt.training.v1', what: 'Nurse training records (names or initials and dates)' },
 ];
 
 type KeyStore = Pick<Storage, 'length' | 'key' | 'removeItem'>;

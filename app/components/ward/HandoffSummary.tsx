@@ -9,6 +9,7 @@ import { qrPath, textToQr } from '../../lib/qr';
 import { loadWardLog } from '../../lib/wardLog';
 import { fhirFileName, handoffToFhir } from '../../lib/fhir';
 import { wardDemo } from '../../lib/wardDemo';
+import { loadTraining, trainingHandoffLine } from '../../lib/training';
 
 // Print only the summary card, on plain white paper.
 const PRINT_CSS = `@media print {
@@ -24,7 +25,7 @@ export function HandoffSummary() {
   const { signLog } = useTranslator();
   const { active } = useProfiles();
   const [hours, setHours] = useState<number>(12);
-  const [snap, setSnap] = useState(() => ({ now: Date.now(), ward: loadWardLog() }));
+  const [snap, setSnap] = useState(() => ({ now: Date.now(), ward: loadWardLog(), trained: trainingHandoffLine(loadTraining()) }));
   const [showQr, setShowQr] = useState(false);
   const [copied, setCopied] = useState(false);
 
@@ -33,7 +34,7 @@ export function HandoffSummary() {
     () => buildHandoff({ hours, now: snap.now, history, ward: snap.ward, signLog, signNames, bed: settings.ward, bedSample: settings.wardSample }),
     [hours, snap, history, signLog, signNames, settings.ward, settings.wardSample],
   );
-  const text = useMemo(() => handoffText(h), [h]);
+  const text = useMemo(() => handoffText(h) + (snap.trained ? `\n\n${snap.trained}` : ''), [h, snap.trained]);
   const qr = useMemo(() => (showQr ? textToQr(handoffText(h, { localHeadings: false })) : null), [showQr, h]);
 
   // The guided demo shows the QR code without clicking, reports it, and hides it again when its step ends.
@@ -61,7 +62,7 @@ export function HandoffSummary() {
     wardDemo.emit({ kind: 'handoff-qr', version: qr ? qr.code.version : null, cut: qr?.cut ?? false });
   }, [showQr, qr]);
 
-  const refresh = () => { setSnap({ now: Date.now(), ward: loadWardLog() }); setCopied(false); };
+  const refresh = () => { setSnap({ now: Date.now(), ward: loadWardLog(), trained: trainingHandoffLine(loadTraining()) }); setCopied(false); };
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(text);
@@ -147,6 +148,7 @@ export function HandoffSummary() {
             </ul>
           </section>
         ))}
+        {snap.trained && <p className="text-[0.9em] text-[var(--ink-2)]">{snap.trained}</p>}
         <p className="border-t border-[var(--line)] pt-3 text-[0.9em] font-semibold">{HANDOFF_NOTE}</p>
       </article>
     </section>

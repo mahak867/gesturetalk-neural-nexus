@@ -5,18 +5,22 @@ import { wardDemo, type WardSub } from '../lib/wardDemo';
 import { DeliriumScreen } from './ward/DeliriumScreen';
 import { PainCue } from './ward/PainCue';
 import { HandoffSummary } from './ward/HandoffSummary';
+import { NurseTraining } from './ward/NurseTraining';
 
 export type { WardSub };
 
-const SUBS: { id: WardSub; label: string }[] = [
+type Sub = WardSub | 'training';
+
+const SUBS: { id: Sub; label: string }[] = [
   { id: 'screen', label: 'Attention check' },
   { id: 'pain', label: 'Pain cue' },
   { id: 'handoff', label: 'Handoff summary' },
+  { id: 'training', label: 'Nurse training (5 min)' },
 ];
 
 /** The Nurse screen: bedside checks and the shift handoff. Each part lives in components/ward. */
 export function WardView() {
-  const [sub, setSub] = useState<WardSub>('screen');
+  const [sub, setSub] = useState<Sub>('screen');
   // The guided demo switches parts without clicking.
   useEffect(
     () =>
@@ -45,6 +49,7 @@ export function WardView() {
       {sub === 'screen' && <DeliriumScreen />}
       {sub === 'pain' && <PainCue />}
       {sub === 'handoff' && <HandoffSummary />}
+      {sub === 'training' && <NurseTraining />}
     </section>
   );
 }

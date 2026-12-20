@@ -44,6 +44,7 @@ No sign language needed. Teach the glove a movement you *can* make, and it says 
 - [Project structure](#project-structure)
 - [Testing](#testing)
 - [Privacy and safety](#privacy-and-safety)
+- [For hospitals](#for-hospitals)
 - [Roadmap](#roadmap)
 - [Acknowledgements](#acknowledgements)
 
@@ -409,6 +410,15 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs all four on eve
 - **On-device:** glove data, camera video, recordings and history never leave the device. There is no account, no analytics and no cloud. The one exception is opt-in: **Hear the carer** uses the browser's speech recognition, which on some browsers (Chrome without an on-device model) sends the carer's audio to the browser maker's service. The app says which applies before it listens, and typing the question avoids it.
 - **Offline:** installable as an app (PWA). After the first load it works without internet.
 - **Not a medical device:** use it alongside the hospital's nurse-call system, never instead of it. Remove the glove before MRI or defibrillation. The hardware guide has the full hygiene and safety checklist.
+
+## For hospitals
+
+Drafts by the team for a hospital's review before any use with patients. None of them claims approval, certification or clinical validity.
+
+- [Risk file](docs/RISK_FILE.md): hazards (missed HELP, wrong "yes", wrong sign, battery or camera failure, privacy, over-reliance, false screen or pain cue), the controls built into the app, and what is left for the ward.
+- [Regulatory path in India](docs/REGULATORY.md): CDSCO Medical Devices Rules 2017 and its medical device software guidance, the likely risk class, and the steps.
+- [Pilot study protocol](docs/CLINICAL_STUDY.md): one ICU and one stroke ward, consent, outcomes and data handling.
+- [Deployment](docs/DEPLOYMENT.md): devices, offline install, setup, training and support for a ward.
 
 ## Roadmap
 

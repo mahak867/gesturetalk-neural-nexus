@@ -28,6 +28,8 @@ No sign language needed. Teach the glove a movement you *can* make, and it says 
 - [Guided demo (3 minutes, no hardware)](#guided-demo-3-minutes-no-hardware)
 - [The problem](#the-problem)
 - [What GestureTalk does](#what-gesturetalk-does)
+- [Nurse screen: bedside checks and handoff](#nurse-screen-bedside-checks-and-handoff)
+- [A limit on false "yes"](#a-limit-on-false-yes)
 - [How it compares](#how-it-compares)
 - [Screenshots](#screenshots)
 - [Architecture](#architecture)
@@ -87,6 +89,21 @@ It runs on any phone or tablet browser, works offline, and the glove costs about
 When it can't tell a sign apart, it says so and names the nearest sign it considered, instead of guessing. A red **Help** button sits in the header on every screen, so an emergency is always one tap away.
 
 The glove can also drive the whole app hands-free: *next* and *select* signs move a highlight through the touch phrase boards and press buttons. A carer button on the glove's wrist pod stops an alarm or speaks the current sentence.
+
+## Nurse screen: bedside checks and handoff
+
+A **Nurse** tab gathers the checks a ward needs, all on the device:
+
+- **Attention check (delirium screen):** the CAM-ICU letters test (S-A-V-E-A-H-A-A-R-T) answered with the patient's own *yes* sign or a long blink, plus the Feature 4 questions and the nurse's RASS. It only ever says "screen positive, tell the doctor" or "screen negative". It is a screening aid, not a diagnosis. Source: SCCM CAM-ICU flowsheet.
+- **Pain cue:** for patients who cannot sign, the camera watches for a sustained grimace against the patient's own resting face (PSPI, Prkachin and Solomon 2008, approximated from MediaPipe face blendshapes), asks "Are you in pain?", and opens the pain board on a yes. It is a cue for the nurse, not a pain score.
+- **Handoff summary:** an SBAR summary of the last 8, 12 or 24 hours (what the patient said, pain reports, Help calls, checks, signs getting harder), with copy, print and an offline QR code for the next nurse.
+- **Tiredness during the day:** when eye pointing or signing gets slower or less accurate within the day, the app suggests a longer dwell, bigger tiles or yes/no halves. Nothing changes until the carer taps Apply.
+
+Every screen has a demo mode, so it can be tried with no camera. None of these features has been tested with patients yet.
+
+## A limit on false "yes"
+
+A wrongly heard *yes* is the worst mistake an assistive app can make. With enough calibration examples, GestureTalk can **guarantee at most 10%, 5% or 2% false yes**, using split conformal prediction with the finite-sample correction (`app/lib/conformal.ts`). One likely sign is spoken, two or three show "Did you mean...", and none is refused. Settings shows the guarantee in force, or how many more examples it needs. The guarantee holds when new signs resemble the calibration examples; it is checked on synthetic data in the tests, not yet on patients.
 
 ## How it compares
 

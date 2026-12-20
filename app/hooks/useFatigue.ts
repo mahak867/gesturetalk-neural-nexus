@@ -4,9 +4,10 @@
 // The eye pointer and the sign reader call recordFatigue; the banner reads the offer.
 
 import { useSyncExternalStore } from 'react';
-import { assessFatigue, shouldOffer, trimSamples, type FatigueSample, type FatigueSuggestion } from '../lib/fatigue';
+import { assessFatigue, shouldOffer, trimSamples, type FatigueReading, type FatigueSample, type FatigueSuggestion } from '../lib/fatigue';
 
-export interface FatigueOffer { suggestion: FatigueSuggestion; reasons: string[] }
+/** `reasons` is English (for the log); `reading` lets the banner word them in the carer's language. */
+export interface FatigueOffer { suggestion: FatigueSuggestion; reasons: string[]; reading: FatigueReading }
 
 let samples: FatigueSample[] = [];
 let offer: FatigueOffer | null = null;
@@ -21,7 +22,7 @@ export function recordFatigue(s: FatigueSample): void {
   if (s.at - lastCheck < 5000) return;
   lastCheck = s.at;
   const r = assessFatigue(samples, s.at);
-  const next = shouldOffer(r.suggestion, answered, s.at) && r.suggestion ? { suggestion: r.suggestion, reasons: r.reasons } : null;
+  const next = shouldOffer(r.suggestion, answered, s.at) && r.suggestion ? { suggestion: r.suggestion, reasons: r.reasons, reading: r } : null;
   if (next?.suggestion !== offer?.suggestion) {
     offer = next;
     emit();

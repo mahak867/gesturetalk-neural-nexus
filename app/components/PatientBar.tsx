@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useApp } from '../hooks/useApp';
 import { useProfiles } from '../hooks/useProfiles';
 import { LANGS, pick, QUICK, type Lang } from '../lib/vocab';
@@ -9,6 +9,8 @@ import { Logo, Ring } from './Ring';
 
 const SEG: Record<Lang, string> = { en: 'EN', hi: 'हि', ta: 'த' };
 const HOLD_MS = 1000;
+/** The visible word (Help) comes first, so the announced name contains what is on the button. */
+const HELP_NAME = { en: 'Help: call for help now', hi: 'मदद: अभी मदद बुलाइए', ta: 'உதவி: இப்போதே உதவிக்கு அழையுங்கள்' };
 
 /**
  * The 76 px patient bar on every screen: who is in this bed, their nurse, the language,
@@ -102,6 +104,7 @@ export function HelpButton() {
   const raf = useRef(0);
   const start = useRef(0);
   const fired = useRef(false);
+  const hintId = useId();
 
   const call = () => say(QUICK.help.text[settings.lang], { urgent: true });
   const stop = () => {
@@ -129,8 +132,8 @@ export function HelpButton() {
       type="button"
       data-scan
       className="help-btn"
-      aria-label="Call for help now"
-      aria-describedby="help-hint"
+      aria-label={pick(settings.lang, HELP_NAME)}
+      aria-describedby={hintId}
       onPointerDown={(e) => {
         if (e.button !== 0) return;
         fired.current = false;
@@ -152,7 +155,7 @@ export function HelpButton() {
       </span>
       <span className="stack">
         {pick(settings.lang, { en: 'Help', hi: 'मदद', ta: 'உதவி' })}
-        <small id="help-hint">{pick(settings.lang, { en: 'HOLD 1 S', hi: '1 सेकंड दबाएँ', ta: '1 வி அழுத்து' })}</small>
+        <small id={hintId}>{pick(settings.lang, { en: 'HOLD 1 S', hi: '1 सेकंड दबाएँ', ta: '1 வி அழுத்து' })}</small>
       </span>
     </button>
   );

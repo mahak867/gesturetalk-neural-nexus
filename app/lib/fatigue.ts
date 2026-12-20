@@ -4,6 +4,8 @@
 // bigger tiles, or choosing between two big halves. The carer decides; nothing is applied
 // by itself. Pure functions; the caller keeps the samples (in memory only).
 
+import type { Lang } from './vocab';
+
 export type FatigueSample =
   | {
       kind: 'gaze';
@@ -89,12 +91,7 @@ export function assessFatigue(samples: FatigueSample[], now: number, opts: Fatig
   const signMisses = signal(sB.map((s) => (s.accepted ? 0 : 1)), sR.map((s) => (s.accepted ? 0 : 1)), minEach,
     (b, r) => r - b >= LIMITS.signMisses.abs);
 
-  const reasons: string[] = [];
-  const pct = (x: number) => `${Math.round(x * 100)}%`;
-  if (gazeError?.worse) reasons.push(`Eye pointing is less accurate (off by ${pct(gazeError.recent)} of the screen, was ${pct(gazeError.baseline)})`);
-  if (chooseMs?.worse) reasons.push(`Choosing with the eyes is slower (${(chooseMs.recent / 1000).toFixed(1)} s, was ${(chooseMs.baseline / 1000).toFixed(1)} s)`);
-  if (signMisses?.worse) reasons.push(`More signs are not understood (${pct(signMisses.recent)}, was ${pct(signMisses.baseline)})`);
-  if (signRatio?.worse) reasons.push('Signs are further from how they were taught');
+  const reasons = fatigueReasons({ gazeError, chooseMs, signRatio, signMisses }, 'en');
 
   const signsWorse = !!(signMisses?.worse || signRatio?.worse);
   const n = [gazeError?.worse, chooseMs?.worse, signsWorse].filter(Boolean).length;
@@ -103,6 +100,41 @@ export function assessFatigue(samples: FatigueSample[], now: number, opts: Fatig
   else if (gazeError?.worse) suggestion = 'bigger tiles';
   else if (chooseMs?.worse) suggestion = 'longer dwell';
   return { gazeError, chooseMs, signRatio, signMisses, suggestion, reasons };
+}
+
+const REASONS = {
+  gazeError: {
+    en: (r: string, b: string) => `Eye pointing is less accurate (off by ${r} of the screen, was ${b})`,
+    hi: (r: string, b: string) => `आँखों से इशारा कम सटीक है (स्क्रीन के ${r} तक चूक, पहले ${b})`,
+    ta: (r: string, b: string) => `கண் சுட்டுதல் துல்லியம் குறைந்துள்ளது (திரையில் ${r} விலகல், முன்பு ${b})`,
+  },
+  chooseMs: {
+    en: (r: string, b: string) => `Choosing with the eyes is slower (${r} s, was ${b} s)`,
+    hi: (r: string, b: string) => `आँखों से चुनने में ज़्यादा समय लग रहा है (${r} सेकंड, पहले ${b} सेकंड)`,
+    ta: (r: string, b: string) => `கண்ணால் தேர்வு செய்வது மெதுவாகியுள்ளது (${r} வினாடி, முன்பு ${b} வினாடி)`,
+  },
+  signMisses: {
+    en: (r: string, b: string) => `More signs are not understood (${r}, was ${b})`,
+    hi: (r: string, b: string) => `ज़्यादा इशारे समझ नहीं आ रहे (${r}, पहले ${b})`,
+    ta: (r: string, b: string) => `அதிக சைகைகள் புரியவில்லை (${r}, முன்பு ${b})`,
+  },
+  signRatio: {
+    en: 'Signs are further from how they were taught',
+    hi: 'इशारे सिखाए गए तरीके से ज़्यादा अलग हैं',
+    ta: 'சைகைகள் கற்றுக்கொடுத்த விதத்திலிருந்து அதிகம் மாறியுள்ளன',
+  },
+} as const;
+
+/** Plain-language reasons in one language, for the banner (English is also kept for the log). */
+export function fatigueReasons(r: Pick<FatigueReading, 'gazeError' | 'chooseMs' | 'signRatio' | 'signMisses'>, lang: Lang): string[] {
+  const out: string[] = [];
+  const pct = (x: number) => `${Math.round(x * 100)}%`;
+  const sec = (ms: number) => (ms / 1000).toFixed(1);
+  if (r.gazeError?.worse) out.push(REASONS.gazeError[lang](pct(r.gazeError.recent), pct(r.gazeError.baseline)));
+  if (r.chooseMs?.worse) out.push(REASONS.chooseMs[lang](sec(r.chooseMs.recent), sec(r.chooseMs.baseline)));
+  if (r.signMisses?.worse) out.push(REASONS.signMisses[lang](pct(r.signMisses.recent), pct(r.signMisses.baseline)));
+  if (r.signRatio?.worse) out.push(REASONS.signRatio[lang]);
+  return out;
 }
 
 /**

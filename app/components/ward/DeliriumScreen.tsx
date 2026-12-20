@@ -19,13 +19,14 @@ import { BlinkSelect } from '../../lib/gaze';
 import { speak, stopSpeaking } from '../../lib/speech';
 import { wardDemo, type WardDemoCommand } from '../../lib/wardDemo';
 import { addWardEntry } from '../../lib/wardLog';
-import type { Lang } from '../../lib/vocab';
+import type { Lang, Text } from '../../lib/vocab';
 
 type Mode = 'signs' | 'nurse' | 'demo';
 type Phase = 'setup' | 'letters' | 'review' | 'f4' | 'done';
 
 /** Demo letters run twice as fast so judges see a whole run in about 15 s. */
 const DEMO_PERIOD = LETTER_MS / 2;
+const ONE_ARM: Text = { en: 'If only one arm can move:', hi: 'अगर सिर्फ़ एक हाथ हिल सकता है:', ta: 'ஒரு கை மட்டும் அசைய முடிந்தால்:' };
 const SEEN_MS = 2500;
 const LANGS: { id: Lang; label: string }[] = [
   { id: 'en', label: 'English' },
@@ -469,7 +470,7 @@ export function DeliriumScreen() {
             <div className="grid gap-2">
               <p className="text-[var(--ink-2)]">Command: hold up two fingers in front of the patient, then say:</p>
               <p className={`text-[1.3em] font-semibold ${fontFor(lang)}`} lang={lang}>{F4_COMMAND.show[lang]} {F4_COMMAND.other[lang]}</p>
-              <p className={`text-[0.9em] text-[var(--ink-2)] ${fontFor(lang)}`} lang={lang}>If only one arm can move: {F4_COMMAND.oneArm[lang]}</p>
+              <p className={`text-[0.9em] text-[var(--ink-2)] ${fontFor(lang)}`} lang={lang}>{ONE_ARM[lang]} {F4_COMMAND.oneArm[lang]}</p>
               <div className="flex flex-wrap gap-2">
                 <button type="button" className="btn" onClick={() => say1(`${F4_COMMAND.show[lang]} ${F4_COMMAND.other[lang]}`, lang)}>Read aloud</button>
                 <button type="button" className="btn" onClick={() => commandDone(true)}>Did it fully</button>

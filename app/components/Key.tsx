@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState, type ReactNode } from 'react';
+import { useId, useRef, useState, type ReactNode } from 'react';
 import { useApp } from '../hooks/useApp';
 
 export type KeyVariant =
@@ -14,6 +14,8 @@ interface Props {
   className?: string;
   variant?: KeyVariant;
   pressed?: boolean;
+  /** Extra words a screen reader reads after the label, e.g. that the tile alerts the nurse. */
+  description?: string;
 }
 
 /**
@@ -21,7 +23,8 @@ interface Props {
  * tap (on press), release (on lift — sliding off cancels), or dwell (hold still).
  * Keyboard, switch and glove users activate through onClick.
  */
-export function Key({ onActivate, children, label, className = '', variant = 'default', pressed }: Props) {
+export function Key({ onActivate, children, label, className = '', variant = 'default', pressed, description }: Props) {
+  const descId = useId();
   const { settings, allowActivation } = useApp();
   const [dwell, setDwell] = useState(0);
   const timer = useRef<number | null>(null);
@@ -57,6 +60,7 @@ export function Key({ onActivate, children, label, className = '', variant = 'de
       type="button"
       aria-label={label}
       aria-pressed={pressed}
+      aria-describedby={description ? descId : undefined}
       data-scan
       className={`key ${variant === 'default' ? '' : `key--${variant}`} ${className}`}
       onPointerDown={(e) => {
@@ -87,6 +91,7 @@ export function Key({ onActivate, children, label, className = '', variant = 'de
     >
       {dwell > 0 && <span aria-hidden className="dwell-bar" style={{ transform: `scaleX(${dwell})` }} />}
       {children}
+      {description && <span id={descId} className="sr-only">{description}</span>}
     </button>
   );
 }

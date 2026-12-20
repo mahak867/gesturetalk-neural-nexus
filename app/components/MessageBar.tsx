@@ -1,7 +1,7 @@
 'use client';
 
 import { useApp } from '../hooks/useApp';
-import { QUICK, pick } from '../lib/vocab';
+import { ALERTS_NURSE, QUICK, pick } from '../lib/vocab';
 import { Key } from './Key';
 import { Icon } from './Icon';
 
@@ -53,7 +53,7 @@ export function QuickBar() {
         <Icon name="circle-help" className="text-[1.5em]" />
         {pick(settings.lang, { en: 'Not sure', hi: 'पता नहीं', ta: 'தெரியவில்லை' })}
       </Key>
-      <Key label={t('help')} variant="urgent" className="flex flex-col items-center gap-1 py-2 text-[0.95em]" onActivate={() => say(t('help'), { urgent: true })}>
+      <Key label={t('help')} variant="urgent" description={pick(settings.lang, ALERTS_NURSE)} className="flex flex-col items-center gap-1 py-2 text-[0.95em]" onActivate={() => say(t('help'), { urgent: true })}>
         <Icon name="siren" className="text-[1.5em]" />
         {pick(settings.lang, { en: 'Help', hi: 'मदद', ta: 'உதவி' })}
       </Key>

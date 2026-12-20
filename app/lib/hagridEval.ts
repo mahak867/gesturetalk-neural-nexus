@@ -215,7 +215,7 @@ export function evaluate(samples: HandSample[], classify: Classifier, map: Recor
 }
 
 /** Each rule threshold and the values a tuning run may try for it. */
-const SEARCH: Record<keyof RuleParams, number[]> = {
+export const RULE_SEARCH: Record<keyof RuleParams, number[]> = {
   upReach: [0.3, 0.34, 0.38, 0.42, 0.46],
   upOut: [1.0, 1.05, 1.1, 1.15, 1.2],
   downReach: [0.22, 0.26, 0.3, 0.34],
@@ -243,8 +243,8 @@ export function tuneRules(train: HandSample[], aspect: number, start: RuleParams
   let bestScore = trainBefore.balancedAccuracy ?? 0;
   for (let r = 0; r < rounds; r++) {
     let moved = false;
-    for (const key of Object.keys(SEARCH) as (keyof RuleParams)[]) {
-      for (const v of SEARCH[key]) {
+    for (const key of Object.keys(RULE_SEARCH) as (keyof RuleParams)[]) {
+      for (const v of RULE_SEARCH[key]) {
         if (v === best[key]) continue;
         const cand = { ...best, [key]: v };
         const rep = evaluate(train, rulesClassifier(aspect, cand));

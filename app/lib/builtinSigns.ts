@@ -101,6 +101,7 @@ export interface RuleParams {
   openPinchMin: number;
 }
 
+/** Thresholds the live app uses: the hand-set values behind the measured webcam result. */
 export const DEFAULT_RULES: Readonly<RuleParams> = Object.freeze({
   upReach: 0.38,
   upOut: 1.1,
@@ -115,6 +116,26 @@ export const DEFAULT_RULES: Readonly<RuleParams> = Object.freeze({
   okPinch: 0.3,
   fistThumbGapMax: 0.6,
   openPinchMin: 0.45,
+});
+
+// Candidate thresholds: nine values moved one grid step by tuning on the TUNE half of the
+// synthetic-hand benchmark (npm run benchmark:synth, docs/benchmark-synthetic.json), kept only if
+// no false accept or wrong sign rose. Synthetic hands, not people: they become the default only
+// after the team accuracy test on real webcams agrees (docs/TEAM_ACCURACY_TEST.md).
+export const SYNTH_TUNED_RULES: Readonly<RuleParams> = Object.freeze({
+  upReach: 0.42,
+  upOut: 1.15,
+  downReach: 0.26,
+  downOut: 0.95,
+  thumbOutGap: 0.45,
+  thumbOutReach: 0.4,
+  thumbLongReach: 0.45,
+  thumbDirCos: 0.75,
+  bunchMax: 0.32,
+  bunchTipsOut: 0.9,
+  okPinch: 0.3,
+  fistThumbGapMax: 0.5,
+  openPinchMin: 0.5,
 });
 
 export interface HandReading {
@@ -217,7 +238,11 @@ export class BuiltinDetector {
   private lastAt = -Infinity;
   live: BuiltinLive = { sign: null, progress: 0, done: false };
 
-  constructor(private signs: () => BuiltinSign[]) {}
+  constructor(
+    private signs: () => BuiltinSign[],
+    /** Rule thresholds; a benchmark can pass others to compare. */
+    private rules: RuleParams = DEFAULT_RULES,
+  ) {}
 
   reset() {
     this.cand = null;
@@ -236,7 +261,7 @@ export class BuiltinDetector {
     }
     this.lastAt = now;
     const list = this.signs();
-    const pose = lm ? classifyPose(lm, aspect) : null;
+    const pose = lm ? classifyPose(lm, aspect, this.rules) : null;
     const usable = pose && list.some((b) => b.pose === pose) ? pose : null;
     if (usable === this.cand) this.candRun++;
     else {

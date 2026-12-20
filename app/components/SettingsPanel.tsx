@@ -5,12 +5,14 @@ import { useAiAvailable } from '../hooks/useAiAvailable';
 import { useApp } from '../hooks/useApp';
 import { describeVoice, speak, speechSupported, VOICE_TEST } from '../lib/speech';
 import { isLang, LANGS } from '../lib/vocab';
-import { SAMPLE_WARD, type Activation, type GazeSelect, type Theme, type Ward } from '../lib/settings';
+import { SAMPLE_WARD, START_BOARDS, START_TABS, type Activation, type GazeSelect, type StartBoard, type StartTab, type Theme, type Ward } from '../lib/settings';
+import { settingValue } from '../lib/presets';
 import { requestGazeCalibration } from './GazeLayer';
 import { AccuracyTest } from './AccuracyTest';
 import { useTranslator } from '../hooks/useTranslator';
 import { FALSE_YES_LEVELS, guaranteeText, isFalseYes } from '../lib/conformal';
 import { ClearPatientData, WatchdogSettings } from './SafetySettings';
+import { PatientTypes } from './PatientTypes';
 
 function Row({ label, hint, children, wide }: { label: string; hint?: string; children: ReactNode; wide?: boolean }) {
   return (
@@ -118,6 +120,8 @@ export function SettingsPanel() {
     <div className="set">
       <WardProfile />
 
+      <PatientTypes />
+
       <Group title="Language and voice">
       <Row label="Language" hint={s.lang === 'ta' ? 'Tamil phrases are new and still need checking by a native speaker.' : undefined}>
         <select className={input} value={s.lang} onChange={(e) => setSettings({ lang: isLang(e.target.value) ? e.target.value : 'en', voiceURI: '' })}>
@@ -156,6 +160,17 @@ export function SettingsPanel() {
       </Row>
 
       <Toggle label="High contrast" on={s.highContrast} onChange={(v) => setSettings({ highContrast: v })} />
+
+      <Row label="Opens on" hint="The screen shown when the app opens, and the board the Boards screen shows first.">
+        <div className="flex gap-2">
+          <select className={`${input} flex-1`} aria-label="Screen shown first" value={s.startTab} onChange={(e) => setSettings({ startTab: e.target.value as StartTab })}>
+            {START_TABS.map((v) => <option key={v} value={v}>{settingValue('startTab', v, 'en')}</option>)}
+          </select>
+          <select className={`${input} flex-1`} aria-label="Board shown first" value={s.startBoard} onChange={(e) => setSettings({ startBoard: e.target.value as StartBoard })}>
+            {START_BOARDS.map((v) => <option key={v} value={v}>{settingValue('startBoard', v, 'en')} board</option>)}
+          </select>
+        </div>
+      </Row>
 
       <Row label={`Button size: ${Math.round(s.scale * 100)}%`} hint="Bigger buttons are easier to hit with a weak or shaky hand.">
         <input type="range" className="set-range" min={0.8} max={1.6} step={0.1} value={s.scale} onChange={(e) => setSettings({ scale: +e.target.value })} />

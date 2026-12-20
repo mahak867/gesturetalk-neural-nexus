@@ -9,6 +9,17 @@ export type GazeSelect = 'dwell' | 'blink' | 'both';
 /** Day (warm paper) or night (dark ward) look. auto = night from 21:00 to 06:00. */
 export type Theme = 'auto' | 'day' | 'night';
 
+/** The screen the app opens on. */
+export type StartTab = 'talk' | 'look' | 'boards';
+export const START_TABS: StartTab[] = ['talk', 'look', 'boards'];
+/** The board the Boards screen shows first (same ids as BoardView's BoardSub). */
+export type StartBoard = 'needs' | 'pain' | 'feel' | 'talk' | 'type';
+export const START_BOARDS: StartBoard[] = ['needs', 'pain', 'feel', 'talk', 'type'];
+
+/** Patient-type presets (presets.ts). custom = set by hand, or no preset chosen. */
+export type PatientType = 'custom' | 'icu-vent' | 'stroke' | 'als' | 'post-op' | 'child' | 'home';
+export const PATIENT_TYPES: PatientType[] = ['custom', 'icu-vent', 'stroke', 'als', 'post-op', 'child', 'home'];
+
 /** Who is in this bed: shown in the patient bar at the top of every screen. */
 export interface Ward {
   unit: string;
@@ -82,7 +93,16 @@ export interface Settings {
   watchdogNoSubject: boolean;
   /** Soft sound when the watchdog banner has been up for a while. */
   watchdogSound: boolean;
+  /** The patient-type preset last applied (presets.ts), or custom. */
+  patientType: PatientType;
+  /** Screen shown when the app opens. */
+  startTab: StartTab;
+  /** Board shown first on the Boards screen. */
+  startBoard: StartBoard;
 }
+
+/** Where settings are kept on this device (useApp saves them here). */
+export const SETTINGS_KEY = 'gt.settings';
 
 export const DEFAULT_SETTINGS: Settings = {
   lang: 'en',
@@ -115,6 +135,9 @@ export const DEFAULT_SETTINGS: Settings = {
   watchdogMin: DEFAULT_WATCHDOG_MINUTES,
   watchdogNoSubject: false,
   watchdogSound: true,
+  patientType: 'custom',
+  startTab: 'talk',
+  startBoard: 'needs',
 };
 
 const clamp = (n: unknown, lo: number, hi: number, d: number) =>
@@ -155,6 +178,9 @@ export function normalizeSettings(raw: unknown): Settings {
     watchdogMin: isWatchdogMinutes(s.watchdogMin) ? s.watchdogMin : d.watchdogMin,
     watchdogNoSubject: s.watchdogNoSubject === true,
     watchdogSound: s.watchdogSound !== false,
+    patientType: PATIENT_TYPES.includes(s.patientType as PatientType) ? (s.patientType as PatientType) : 'custom',
+    startTab: START_TABS.includes(s.startTab as StartTab) ? (s.startTab as StartTab) : 'talk',
+    startBoard: START_BOARDS.includes(s.startBoard as StartBoard) ? (s.startBoard as StartBoard) : 'needs',
   };
 }
 

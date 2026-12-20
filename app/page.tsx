@@ -24,7 +24,7 @@ import { GazeLayer } from './components/GazeLayer';
 import { FatigueBanner } from './components/FatigueBanner';
 import { WatchdogBanner } from './components/WatchdogBanner';
 import { load, save } from './lib/storage';
-import { isNight } from './lib/settings';
+import { isNight, normalizeSettings, SETTINGS_KEY } from './lib/settings';
 import { wantsTour, type TourTab } from './lib/tour';
 
 /** Set NEXT_PUBLIC_DEMO_MODE=1 on a public deploy to show the simulator banner and offer the tour. */
@@ -64,6 +64,12 @@ function Shell() {
     setTourDone(load(TOUR_KEY, false));
     // ?tour=1 opens the guided demo straight away, e.g. on a projector for judges.
     if (wantsTour(window.location.search)) setTouring(true);
+    else {
+      // Open on the screen and board chosen in Settings (or by the patient-type preset).
+      const start = normalizeSettings(load(SETTINGS_KEY, {}));
+      setTab(start.startTab);
+      setBoardSub(start.startBoard);
+    }
     /* eslint-enable react-hooks/set-state-in-effect */
   }, []);
 

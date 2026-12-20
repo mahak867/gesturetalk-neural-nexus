@@ -14,6 +14,8 @@ export interface FaceObservation {
   features: GazeFeatures | null;
   /** 0 open .. 1 closed. */
   blink: number;
+  /** Raw MediaPipe blendshape scores (0..1) by name, when a face is in view (the pain cue reads them). */
+  scores?: Record<string, number>;
 }
 
 export interface CameraRun {
@@ -147,7 +149,7 @@ export async function startCamera(
               const lm = r.faceLandmarks?.[0] ?? [];
               const aspect = video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : 4 / 3;
               const eye = eyeReading(lm, aspect);
-              onFace({ t: now, features: eye ? gazeFeatures(eye, headPose(m), lookScores(scores)) : null, blink: blinkAmount(scores, meshEAR(lm)) });
+              onFace({ t: now, features: eye ? gazeFeatures(eye, headPose(m), lookScores(scores)) : null, blink: blinkAmount(scores, meshEAR(lm)), scores });
             }
           } else {
             onFace?.({ t: now, features: null, blink: 0 });

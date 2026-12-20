@@ -8,6 +8,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useApp } from '../../hooks/useApp';
 import { useGlove } from '../../hooks/useGlove';
+import { useTranslator } from '../../hooks/useTranslator';
+import { readSignal } from '../../lib/attentionCheck';
 import { BlinkSelect } from '../../lib/gaze';
 import {
   BaselineCapture, demoBlink, demoFrame, PainCueDetector, SENSITIVITY, type Blendshapes, type CueReading, type Sensitivity,
@@ -24,7 +26,7 @@ type Answer = 'yes' | 'no' | 'no-answer';
 /** NATIVE-SPEAKER CHECK NEEDED for the Hindi and Tamil. */
 const ASK: Text = { en: 'Are you in pain?', hi: 'क्या आपको दर्द हो रहा है?', ta: 'உங்களுக்கு வலிக்கிறதா?' };
 const HOW_TO_ANSWER: Text = {
-  en: 'Close your eyes for one second for yes.',
+  en: 'Close your eyes for one second, or make your yes sign, for yes.',
   hi: 'हाँ के लिए एक सेकंड आँखें बंद करें।',
   ta: 'ஆம் என்றால் ஒரு வினாடி கண்ணை மூடுங்கள்.',
 };
@@ -120,6 +122,19 @@ export function PainCue() {
     },
     [go],
   );
+
+  // The patient can also answer with a hand sign: thumb up or their own Yes / No.
+  const { last } = useTranslator();
+  const lastAt = useRef(last?.at ?? 0);
+  const answerRef = useRef(answer);
+  useEffect(() => { answerRef.current = answer; }, [answer]);
+  useEffect(() => {
+    if (!last || last.at <= lastAt.current) return;
+    lastAt.current = last.at;
+    if (phaseRef.current !== 'asking' || !last.sign) return;
+    const sig = readSignal({ id: last.sign.id, output: last.sign.output });
+    if (sig === 'yes' || sig === 'no') answerRef.current(sig);
+  }, [last]);
 
   const onFrame = useCallback(
     (scores: Blendshapes | null, eyesClosed: number, t: number) => {

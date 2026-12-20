@@ -209,7 +209,7 @@ export function SettingsPanel() {
         <input type="range" className="set-range" min={0} max={8000} step={500} value={s.autoSpeakMs} onChange={(e) => setSettings({ autoSpeakMs: +e.target.value })} />
       </Row>
 
-      <Toggle label="Learn from use" hint="Signs that are recognised and not undone become new practice, so the glove keeps up as movement changes." on={s.learnFromUse} onChange={(v) => setSettings({ learnFromUse: v })} />
+      <Toggle label="Learn from use" hint="Signs that are recognised and not undone become new practice, so the glove keeps up as movement changes. Paused while a false-yes guarantee is in force, so the guarantee stays honest." on={s.learnFromUse} onChange={(v) => setSettings({ learnFromUse: v })} />
 
       <div className="set-row">
         <span className="set-txt">

@@ -271,7 +271,9 @@ export function TranslatorProvider({ children }: { children: ReactNode }) {
 
       // Learn from use: if nobody undoes this within a few seconds, keep it as a new sample.
       cancelLearn();
-      if (shouldLearn(sign, confidence, settings.learnFromUse, LEARN_MIN_CONFIDENCE)) {
+      // While a false-yes guarantee is in force, accepted signs are not added back as samples:
+      // they passed the limit, so they would make the calibration look easier than real use.
+      if (!conformal?.ready && shouldLearn(sign, confidence, settings.learnFromUse, LEARN_MIN_CONFIDENCE)) {
         const sample = resample(seg);
         pendingLearn.current = {
           signId: sign.id,

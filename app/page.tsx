@@ -12,6 +12,7 @@ import { SignsView } from './components/SignsView';
 import { BoardView, type BoardSub } from './components/BoardView';
 import { LookView } from './components/LookView';
 import { CarerView } from './components/CarerView';
+import { WardView } from './components/WardView';
 import { SettingsPanel } from './components/SettingsPanel';
 import { ProfilesPanel } from './components/ProfilesPanel';
 import { AlarmOverlay, History, PartnerView } from './components/Overlays';
@@ -27,7 +28,7 @@ import { wantsTour, type TourTab } from './lib/tour';
 const DEMO_MODE = process.env.NEXT_PUBLIC_DEMO_MODE === '1';
 const TOUR_KEY = 'gt.tourDone';
 
-export type Tab = 'talk' | 'look' | 'carer' | 'boards' | 'signs' | 'history' | 'settings';
+export type Tab = 'talk' | 'look' | 'carer' | 'boards' | 'signs' | 'ward' | 'history' | 'settings';
 
 type Words = { en: string; hi: string; ta: string };
 const TABS: (Words & { id: Tab; icon: IconName; short?: Words })[] = [
@@ -36,6 +37,7 @@ const TABS: (Words & { id: Tab; icon: IconName; short?: Words })[] = [
   { id: 'carer', icon: 'w-carer', en: 'Carer asks', hi: 'सवाल', ta: 'கேள்வி', short: { en: 'Carer', hi: 'सवाल', ta: 'கேள்வி' } },
   { id: 'boards', icon: 'w-boards', en: 'Boards', hi: 'बोर्ड', ta: 'பலகைகள்' },
   { id: 'signs', icon: 'w-signs', en: 'Signs', hi: 'इशारे', ta: 'சைகைகள்' },
+  { id: 'ward', icon: 'w-pulse', en: 'Nurse', hi: 'नर्स', ta: 'செவிலியர்' },
   { id: 'history', icon: 'w-history', en: 'History', hi: 'इतिहास', ta: 'வரலாறு' },
   { id: 'settings', icon: 'w-settings', en: 'Settings', hi: 'सेटिंग्स', ta: 'அமைப்புகள்' },
 ];
@@ -145,6 +147,7 @@ function Shell() {
           {tab === 'carer' && <CarerView openBoard={openBoard} />}
           {tab === 'boards' && <BoardView sub={boardSub} setSub={setBoardSub} onShow={show} />}
           {tab === 'signs' && <SignsView goLook={() => setTab('look')} />}
+          {tab === 'ward' && <WardView />}
           {tab === 'history' && <History />}
           {tab === 'settings' && (
             <div className="mx-auto grid max-w-5xl grid-cols-[minmax(0,1fr)] gap-4 max-[899px]:pt-2">

@@ -20,6 +20,7 @@ import { Icon, type IconName } from './components/Icon';
 import { PatientBar } from './components/PatientBar';
 import { Tour } from './components/Tour';
 import { GazeLayer } from './components/GazeLayer';
+import { FatigueBanner } from './components/FatigueBanner';
 import { load, save } from './lib/storage';
 import { isNight } from './lib/settings';
 import { wantsTour, type TourTab } from './lib/tour';
@@ -133,6 +134,7 @@ function Shell() {
             )}
           </aside>
         )}
+        {!touring && <FatigueBanner openLook={() => setTab('look')} />}
         <div key={tab} className="screen fade-in">
           {tab === 'talk' && (
             <TranslateView

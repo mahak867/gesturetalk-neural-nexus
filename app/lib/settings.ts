@@ -61,6 +61,8 @@ export interface Settings {
   gazeBlinkMs: number;
   /** Calibration dots: 5 (quicker) or 9 (more accurate). */
   gazePoints: 5 | 9;
+  /** Look to choose as two big halves at a time (easier when tired): pick a half, repeat. */
+  lookHalves: boolean;
   /** "Carer asks": show the carer's question (spoken or typed) and three suggested replies. */
   listen: boolean;
   theme: Theme;
@@ -91,6 +93,7 @@ export const DEFAULT_SETTINGS: Settings = {
   gazeDwellMs: 1000,
   gazeBlinkMs: 600,
   gazePoints: 9,
+  lookHalves: false,
   listen: false,
   theme: 'auto',
   ward: SAMPLE_WARD,
@@ -126,6 +129,7 @@ export function normalizeSettings(raw: unknown): Settings {
     gazeDwellMs: clamp(s.gazeDwellMs, 600, 1500, d.gazeDwellMs),
     gazeBlinkMs: clamp(s.gazeBlinkMs, 400, 1500, d.gazeBlinkMs),
     gazePoints: s.gazePoints === 5 ? 5 : 9,
+    lookHalves: s.lookHalves === true,
     listen: s.listen === true,
     theme: s.theme === 'day' || s.theme === 'night' ? s.theme : 'auto',
     ward: normalizeWard(s.ward),

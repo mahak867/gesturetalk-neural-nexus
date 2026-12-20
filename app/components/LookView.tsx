@@ -7,6 +7,7 @@ import { BOARDS, LANGS, pick, type Text } from '../lib/vocab';
 import { requestGazeCalibration } from './GazeLayer';
 import { Icon, type IconName } from './Icon';
 import { Key } from './Key';
+import { LookHalves } from './LookHalves';
 
 interface Tile { id: string; label: Text; say: Text; icon?: IconName; urgent?: boolean }
 
@@ -34,6 +35,8 @@ const PAGES: { board: Text; tiles: Tile[] }[] = [
   { board: BOARDS[1].title, tiles: ['scared', 'sick', 'dizzy', 'worse', 'lonely'].map((id) => fromBoard(id)) },
   { board: BOARDS[2].title, tiles: ['repeat', 'dont-understand', 'doctor', 'wait', 'not-now'].map((id) => fromBoard(id)) },
 ];
+
+const ALL_TILES = PAGES.flatMap((p) => p.tiles);
 
 const MORE = t('More', 'आगे', 'அடுத்து');
 const NEXT = t('next page', 'अगला पेज', 'அடுத்த பக்கம்');
@@ -75,6 +78,9 @@ export function LookView({ onExit }: { onExit: () => void }) {
           {PAGES.map((_, i) => <i key={i} className={i === page ? 'on' : ''} />)}
         </span>
         <span className="flex-1" />
+        <button type="button" className={`chip ${settings.lookHalves ? 'chip--on' : ''}`} aria-pressed={settings.lookHalves} onClick={() => setSettings({ lookHalves: !settings.lookHalves })}>
+          {pick(lang, { en: 'Two halves', hi: 'दो हिस्से', ta: 'இரண்டு பாதிகள்' })}
+        </button>
         {looking ? (
           <>
             <button type="button" className="chip" onClick={requestGazeCalibration}>
@@ -89,6 +95,7 @@ export function LookView({ onExit }: { onExit: () => void }) {
         )}
       </header>
 
+      {settings.lookHalves ? <LookHalves tiles={ALL_TILES} /> : (
       <div className="look-grid" data-gaze-board>
         {p.tiles.map((x, i) => (
           <Key key={`${page}-${x.id}`} label={x.say[lang]} className={`look-tile ${x.urgent ? 'urgent' : ''}`} onActivate={() => say(x.say[lang], { urgent: x.urgent })}>
@@ -117,6 +124,7 @@ export function LookView({ onExit }: { onExit: () => void }) {
           </span>
         </Key>
       </div>
+      )}
 
       <footer className="look-ft">
         <div className="card look-st">

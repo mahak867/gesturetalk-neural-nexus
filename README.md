@@ -261,6 +261,23 @@ When it is unsure, GestureTalk asks for a retry rather than saying the wrong thi
 
 > **These numbers come from the simulated demo glove** (realistic sensor noise and adjustable tremor), not from patients. They show the pipeline behaves as designed. Real-world accuracy has to be measured in supervised trials with real users. The tremor results vary a little between runs because the simulation is random.
 
+### Robustness on synthetic hands
+
+> **SYNTHETIC hands, not people and not patients.** Public real-hand datasets could not be downloaded for this run, so these numbers come from a hand model. They compare rule versions and find weak spots; they are not clinical accuracy.
+
+`npm run benchmark:synth` ([`scripts/benchmark-synth.bench.ts`](scripts/benchmark-synth.bench.ts), fixed seeds, raw results in [`docs/benchmark-synthetic.json`](docs/benchmark-synthetic.json)) checks the 11 built-in camera signs. [`app/lib/synthHand.ts`](app/lib/synthHand.ts) builds 21 MediaPipe-order hand points by forward kinematics, with a flexion angle at every joint and random hand proportions (fingers and thumb ±15%, palm width ±15%). Each hand is a left or right hand, in one of five picture shapes, at a random size and distance. The conditions add in-plane roll ±45°, yaw and pitch ±40°, landmark noise (sd 0.002, 0.005 and 0.010 of the picture height), weak fingers that reach only 50-100% of their bend, and 1-3 occluded points. Stream conditions add 4-6 Hz tremor and run 2.5 s of frames through the app's own hold-and-steady detector. Should-refuse hands are random resting hands, hands half-way between two signs, and slow changes from one sign to another.
+
+There are 500 hands per sign and 500 per refusal kind in each condition, measured on the **TEST** people (seed B). Nine thresholds were each moved one step, chosen on separate **TUNE** people (seed A) only. A change was kept only if it raised no false accept or wrong sign and the drawn guide shapes still read right. Brackets are Wilson 95% intervals.
+
+| Condition (TEST split) | Rules | Correct sign | **Wrong sign** | Resting hand given a sign | Half-way hand read as a third sign |
+|---|---|---:|---:|---:|---:|
+| Clean (random hands, front view) | before | 97.6% [97.2, 98.0] | 0.8% [0.6, 1.1] | 5.4% [3.7, 7.7] | 10.8% [8.4, 13.8] |
+| | **after** | **99.7% [99.5, 99.8]** | **0.0% [0.0, 0.1]** | **0.6% [0.2, 1.7]** | **2.8% [1.7, 4.6]** |
+| Realistic + mild tremor, held 2.5 s (hardest) | before | 75.9% [74.8, 77.0] | 4.3% [3.8, 4.9] | 14.6% [11.8, 18.0] | 6.6% [4.7, 9.1] |
+| | **after** | **73.9% [72.7, 75.0]** | **3.3% [2.9, 3.8]** | **5.0% [3.4, 7.3]** | **2.4% [1.4, 4.1]** |
+
+The realistic condition combines rotation, noise 0.004, weak fingers and 30% occluded hands. Its tuning traded about 2 points of correct signs for a quarter fewer wrong signs and two-thirds fewer resting hands given a sign. Weak spots that remain under rotation and weakness: a little-finger sign read as "call the nurse" (about 22%), a weak "food" sign (36% correct, mostly refused), and a turned fist that is now refused more often. Synthetic hands have no real skin, lighting, blur, tracker errors, contractures or spasticity, so real-world accuracy still has to be measured with real people.
+
 ## The glove (hardware)
 
 <p align="center"><img src="hardware/glove/schematic.svg" width="820" alt="Schematic: five flex-sensor voltage dividers into ADC pins of a XIAO ESP32-S3, MPU-6050 on I2C, NPN-driven vibration motor, calibration button, Li-Po battery with switch and battery-sense divider" /></p>

@@ -101,20 +101,24 @@ export interface RuleParams {
   openPinchMin: number;
 }
 
+// Nine values were moved one grid step from their first hand-set values by tuning on the TUNE
+// half of the synthetic-hand benchmark (npm run benchmark:synth, docs/benchmark-synthetic.json):
+// a change was kept only if no false accept or wrong sign rose and the drawn guide shapes still
+// read right. Synthetic hands, not patients; the first values are kept in that script.
 export const DEFAULT_RULES: Readonly<RuleParams> = Object.freeze({
-  upReach: 0.38,
-  upOut: 1.1,
-  downReach: 0.3,
-  downOut: 1.0,
+  upReach: 0.42,
+  upOut: 1.15,
+  downReach: 0.26,
+  downOut: 0.95,
   thumbOutGap: 0.45,
   thumbOutReach: 0.4,
-  thumbLongReach: 0.5,
+  thumbLongReach: 0.45,
   thumbDirCos: 0.75,
-  bunchMax: 0.28,
-  bunchTipsOut: 1.0,
+  bunchMax: 0.32,
+  bunchTipsOut: 0.9,
   okPinch: 0.3,
-  fistThumbGapMax: 0.6,
-  openPinchMin: 0.45,
+  fistThumbGapMax: 0.5,
+  openPinchMin: 0.5,
 });
 
 export interface HandReading {
@@ -217,7 +221,11 @@ export class BuiltinDetector {
   private lastAt = -Infinity;
   live: BuiltinLive = { sign: null, progress: 0, done: false };
 
-  constructor(private signs: () => BuiltinSign[]) {}
+  constructor(
+    private signs: () => BuiltinSign[],
+    /** Rule thresholds; a benchmark can pass others to compare. */
+    private rules: RuleParams = DEFAULT_RULES,
+  ) {}
 
   reset() {
     this.cand = null;
@@ -236,7 +244,7 @@ export class BuiltinDetector {
     }
     this.lastAt = now;
     const list = this.signs();
-    const pose = lm ? classifyPose(lm, aspect) : null;
+    const pose = lm ? classifyPose(lm, aspect, this.rules) : null;
     const usable = pose && list.some((b) => b.pose === pose) ? pose : null;
     if (usable === this.cand) this.candRun++;
     else {

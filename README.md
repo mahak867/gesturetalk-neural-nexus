@@ -7,7 +7,7 @@
 **For people who have lost their voice to ALS/MND, stroke, cerebral palsy, a tracheostomy or a ventilator.**
 No sign language needed. Teach the glove a movement you *can* make, and it says the words you choose.
 
-[![Tests](https://img.shields.io/badge/tests-243%20unit%20%2B%2084%20e2e-17803d?style=flat-square)](#testing)
+[![Tests](https://img.shields.io/badge/tests-463%20passing-17803d?style=flat-square)](#testing)
 [![Demo glove](https://img.shields.io/badge/demo%20glove-results%20in%20README-2457c5?style=flat-square)](#performance)
 [![Hardware](https://img.shields.io/badge/glove-~%E2%82%B94%2C000%20open%20hardware-c2321f?style=flat-square)](hardware/glove/README.md)
 [![Offline](https://img.shields.io/badge/works-offline-555?style=flat-square)](#privacy-and-safety)
@@ -98,6 +98,12 @@ A **Nurse** tab gathers the checks a ward needs, all on the device:
 - **Pain cue:** for patients who cannot sign, the camera watches for a sustained grimace against the patient's own resting face (PSPI, Prkachin and Solomon 2008, approximated from MediaPipe face blendshapes), asks "Are you in pain?", and opens the pain board on a yes. It is a cue for the nurse, not a pain score.
 - **Handoff summary:** an SBAR summary of the last 8, 12 or 24 hours (what the patient said, pain reports, Help calls, checks, signs getting harder), with copy, print and an offline QR code for the next nurse.
 - **Tiredness during the day:** when eye pointing or signing gets slower or less accurate within the day, the app suggests a longer dwell, bigger tiles or yes/no halves. Nothing changes until the carer taps Apply.
+
+| Attention check (demo run with misses) | Pain cue (demo) | Handoff as an offline QR |
+|---|---|---|
+| ![Attention check result](docs/images/nurse-attention-result.jpg) | ![Pain cue](docs/images/nurse-pain-cue.jpg) | ![Handoff QR](docs/images/nurse-handoff-qr.jpg) |
+
+Screenshots from the hosted test build on 20 Dec 2026, using the built-in demos and sample bed details, not a patient.
 
 Every screen has a demo mode, so it can be tried with no camera. None of these features has been tested with patients yet.
 

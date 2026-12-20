@@ -1,5 +1,6 @@
 import { isLang, type Lang } from './vocab';
 import { DEFAULT_FALSE_YES, isFalseYes, type FalseYes } from './conformal';
+import { DEFAULT_WATCHDOG_MINUTES, isWatchdogMinutes, type WatchdogMinutes } from './watchdog';
 
 export type Activation = 'tap' | 'release' | 'dwell';
 /** How a looked-at button is chosen in "Look to choose" mode. */
@@ -75,6 +76,12 @@ export interface Settings {
   ward: Ward;
   /** True while the patient bar still shows the sample details. */
   wardSample: boolean;
+  /** Input watchdog (watchdog.ts): minutes before a broken or frozen input is shown to the carer. 0 = off. */
+  watchdogMin: WatchdogMinutes;
+  /** Also warn when the input works but no hand or face is seen (off: a resting patient is not an alarm). */
+  watchdogNoSubject: boolean;
+  /** Soft sound when the watchdog banner has been up for a while. */
+  watchdogSound: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -105,6 +112,9 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: 'auto',
   ward: SAMPLE_WARD,
   wardSample: true,
+  watchdogMin: DEFAULT_WATCHDOG_MINUTES,
+  watchdogNoSubject: false,
+  watchdogSound: true,
 };
 
 const clamp = (n: unknown, lo: number, hi: number, d: number) =>
@@ -142,6 +152,9 @@ export function normalizeSettings(raw: unknown): Settings {
     theme: s.theme === 'day' || s.theme === 'night' ? s.theme : 'auto',
     ward: normalizeWard(s.ward),
     wardSample: s.wardSample !== false,
+    watchdogMin: isWatchdogMinutes(s.watchdogMin) ? s.watchdogMin : d.watchdogMin,
+    watchdogNoSubject: s.watchdogNoSubject === true,
+    watchdogSound: s.watchdogSound !== false,
   };
 }
 

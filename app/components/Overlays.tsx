@@ -3,11 +3,27 @@
 import { useEffect, useState } from 'react';
 import { useApp } from '../hooks/useApp';
 import { pick } from '../lib/vocab';
+import { formatWait } from '../lib/alarm';
 import { Icon } from './Icon';
 
-/** Full-screen alert after an urgent message. Carer taps to acknowledge. */
+/** How long the alarm has been up, updated every second. */
+function useWaiting(since: number | null): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (since == null) return;
+    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [since]);
+  return since == null ? 0 : Math.max(0, now - since);
+}
+
+/**
+ * Full-screen alert after an urgent message. Carer taps to acknowledge. The message is
+ * spoken again every 30 s, and after 2 min unanswered the alarm turns louder (useApp).
+ */
 export function AlarmOverlay() {
-  const { alarm, dismissAlarm, settings } = useApp();
+  const { alarm, alarmSince, alarmLoud, dismissAlarm, settings } = useApp();
+  const waited = useWaiting(alarm ? alarmSince : null);
   if (!alarm) return null;
   const w = settings.ward;
   const who = settings.patientName || (settings.wardSample ? '' : w.name);
@@ -17,12 +33,17 @@ export function AlarmOverlay() {
       role="alertdialog"
       aria-modal="true"
       aria-label="Urgent message"
-      className="overlay alarm fixed inset-0 z-50 flex flex-col items-center justify-center gap-6 p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-center"
+      className={`overlay alarm ${alarmLoud ? 'alarm--loud' : ''} fixed inset-0 z-50 flex flex-col items-center justify-center gap-6 p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-center`}
     >
       <span className="alarm-ring" aria-hidden><Icon name="siren" /></span>
       <p className="eyebrow alarm-eb">Call for help</p>
       <p className="alarm-msg">{alarm}</p>
       {(who || where) && <p className="alarm-who">{who && <>— {who}</>}{who && where && ' · '}{where}</p>}
+      {alarmSince != null && (
+        <p className="alarm-wait" role="timer" aria-live="off">
+          {alarmLoud ? 'No answer yet · ' : ''}Waiting {formatWait(waited)}
+        </p>
+      )}
       <button type="button" data-scan autoFocus onClick={dismissAlarm} className="key alarm-ok">
         <span className="inline-flex items-center gap-2"><Icon name="check" /> I’m here — stop alarm</span>
       </button>

@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { AppProvider, useApp } from './hooks/useApp';
-import { GloveProvider } from './hooks/useGlove';
+import { GloveProvider, useGlove } from './hooks/useGlove';
+import { useWakeLock } from './hooks/useWakeLock';
 import { ProfilesProvider } from './hooks/useProfiles';
 import { TranslatorProvider } from './hooks/useTranslator';
 import { useScanner } from './hooks/useScanner';
@@ -21,6 +22,7 @@ import { PatientBar } from './components/PatientBar';
 import { Tour } from './components/Tour';
 import { GazeLayer } from './components/GazeLayer';
 import { FatigueBanner } from './components/FatigueBanner';
+import { WatchdogBanner } from './components/WatchdogBanner';
 import { load, save } from './lib/storage';
 import { isNight } from './lib/settings';
 import { wantsTour, type TourTab } from './lib/tour';
@@ -43,9 +45,14 @@ const TABS: (Words & { id: Tab; icon: IconName; short?: Words })[] = [
   { id: 'settings', icon: 'w-settings', en: 'Settings', hi: 'सेटिंग्स', ta: 'அமைப்புகள்' },
 ];
 
+/** Screens the patient uses: the screen stays on there (Wake Lock, where supported). */
+const PATIENT_TABS: Tab[] = ['talk', 'look', 'carer', 'boards', 'signs'];
+
 function Shell() {
-  const { settings } = useApp();
+  const { settings, alarm } = useApp();
+  const { source } = useGlove();
   const [tab, setTab] = useState<Tab>('talk');
+  useWakeLock(PATIENT_TABS.includes(tab) || source !== 'none' || !!alarm);
   const [boardSub, setBoardSub] = useState<BoardSub>('needs');
   const [showPartner, setShowPartner] = useState(false);
   const [touring, setTouring] = useState(false);
@@ -134,6 +141,7 @@ function Shell() {
             )}
           </aside>
         )}
+        <WatchdogBanner />
         {!touring && <FatigueBanner openLook={() => setTab('look')} />}
         <div key={tab} className="screen fade-in">
           {tab === 'talk' && (

@@ -84,8 +84,11 @@ export function stopSpeaking() {
 
 let ctx: AudioContext | null = null;
 
-/** Loud repeating two-tone chime to get a carer's attention. Returns a stop function. */
-export function startAlarm(): () => void {
+/**
+ * Loud repeating two-tone chime to get a carer's attention. Returns a stop function.
+ * `urgent` (after an alarm has waited unanswered) plays louder, faster and three-tone.
+ */
+export function startAlarm(opts: { urgent?: boolean } = {}): () => void {
   if (typeof window === 'undefined') return () => {};
   try {
     const Ctor =
@@ -94,25 +97,54 @@ export function startAlarm(): () => void {
     ctx ??= new Ctor();
     const audio = ctx;
     void audio.resume();
+    const tones = opts.urgent ? [988, 740, 988] : [880, 660];
+    const gain = opts.urgent ? 0.9 : 0.4;
     const beep = () => {
-      [880, 660].forEach((f, i) => {
+      tones.forEach((f, i) => {
         const o = audio.createOscillator();
         const g = audio.createGain();
         o.frequency.value = f;
         o.connect(g);
         g.connect(audio.destination);
         const t = audio.currentTime + i * 0.3;
-        g.gain.setValueAtTime(0.4, t);
+        g.gain.setValueAtTime(gain, t);
         g.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
         o.start(t);
         o.stop(t + 0.3);
       });
-      navigator.vibrate?.([200, 100, 200]);
+      navigator.vibrate?.(opts.urgent ? [300, 80, 300, 80, 300] : [200, 100, 200]);
     };
     beep();
-    const id = window.setInterval(beep, 1200);
+    const id = window.setInterval(beep, opts.urgent ? 1000 : 1200);
     return () => window.clearInterval(id);
   } catch {
     return () => {};
+  }
+}
+
+/** One quiet, low chime for the carer (input watchdog). Not an alarm. */
+export function softChime(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const Ctor =
+      window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctor) return;
+    ctx ??= new Ctor();
+    const audio = ctx;
+    void audio.resume();
+    const o = audio.createOscillator();
+    const g = audio.createGain();
+    o.type = 'sine';
+    o.frequency.value = 523;
+    o.connect(g);
+    g.connect(audio.destination);
+    const t = audio.currentTime;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.12, t + 0.05);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.9);
+    o.start(t);
+    o.stop(t + 1);
+  } catch {
+    /* no audio on this device */
   }
 }

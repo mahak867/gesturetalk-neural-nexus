@@ -7,6 +7,7 @@ import { useProfiles } from '../../hooks/useProfiles';
 import { buildHandoff, handoffText, HANDOFF_NOTE, HANDOFF_PERIODS, HEADINGS, SBAR_KEYS, clock } from '../../lib/handoff';
 import { qrPath, textToQr } from '../../lib/qr';
 import { loadWardLog } from '../../lib/wardLog';
+import { fhirFileName, handoffToFhir } from '../../lib/fhir';
 
 // Print only the summary card, on plain white paper.
 const PRINT_CSS = `@media print {
@@ -45,6 +46,19 @@ export function HandoffSummary() {
     }
   };
 
+  // FHIR R4 Bundle of the same period, saved as a file (no network).
+  const exportFhir = () => {
+    const bundle = handoffToFhir({ hours, now: snap.now, history, ward: snap.ward, bed: settings.ward, bedSample: settings.wardSample });
+    const url = URL.createObjectURL(new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/fhir+json' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fhirFileName(snap.now);
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
   return (
     <section aria-label="Handoff summary" className="grid gap-4">
       <style>{PRINT_CSS}</style>
@@ -59,6 +73,7 @@ export function HandoffSummary() {
         <button type="button" className="btn" onClick={refresh}>Refresh</button>
         <button type="button" className="btn" onClick={() => void copy()}>{copied ? 'Copied' : 'Copy as text'}</button>
         <button type="button" className="btn" onClick={() => window.print()}>Print</button>
+        <button type="button" className="btn" onClick={exportFhir} title="FHIR R4 Bundle with local GestureTalk codes only (no LOINC or SNOMED); for the hospital's IT team to map.">Export FHIR JSON</button>
         <button type="button" className={`btn ${showQr ? 'btn--ink' : ''}`} aria-pressed={showQr} onClick={() => setShowQr((v) => !v)}>Show as QR</button>
       </div>
 

@@ -5,6 +5,8 @@ import { DEFAULT_SETTINGS, normalizeSettings, type Settings } from '../lib/setti
 import { load, save } from '../lib/storage';
 import { learn, type Learned } from '../lib/prediction';
 import { speak, startAlarm, stopSpeaking } from '../lib/speech';
+import { ALARM_ESCALATE_MS, alarmStage, repeatDue } from '../lib/alarm';
+import { acknowledgeAlarms, addWardEntry } from '../lib/wardLog';
 
 export interface HistoryItem {
   text: string;
@@ -28,6 +30,10 @@ interface AppState {
   /** Speak text aloud, log it, and raise the alarm if urgent. */
   say: (text: string, opts?: { urgent?: boolean }) => void;
   alarm: string | null;
+  /** When the current HELP alarm was first raised (null when none is up). */
+  alarmSince: number | null;
+  /** True once the alarm has waited unanswered long enough to turn louder. */
+  alarmLoud: boolean;
   dismissAlarm: () => void;
   /** Shared guard so tremor / double hits don't fire twice. */
   allowActivation: () => boolean;
@@ -51,6 +57,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [history, setHistory] = useState<HistoryItem[]>([]);
   const [learned, setLearned] = useState<Learned>({});
   const [alarm, setAlarm] = useState<string | null>(null);
+  const [alarmSince, setAlarmSince] = useState<number | null>(null);
+  const [alarmLoud, setAlarmLoud] = useState(false);
+  const openAlarms = useRef<number[]>([]);
+  const loudRef = useRef(false);
   const [ready, setReady] = useState(false);
   const stopAlarmRef = useRef<() => void>(() => {});
   const lastActivation = useRef(0);
@@ -79,6 +89,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const dismissAlarm = useCallback(() => {
     stopAlarmRef.current();
     stopAlarmRef.current = () => {};
+    stopSpeaking();
+    const now = Date.now();
+    const open = openAlarms.current;
+    if (open.length) acknowledgeAlarms(open, now, open.filter((at) => now - at >= ALARM_ESCALATE_MS));
+    openAlarms.current = [];
+    loudRef.current = false;
+    setAlarmLoud(false);
+    setAlarmSince(null);
     setAlarm(null);
   }, []);
 
@@ -90,11 +108,37 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setHistory((h) => [{ text: t, at: Date.now(), urgent: opts?.urgent }, ...h].slice(0, MAX_HISTORY));
     setLearned((l) => learn(l, t));
     if (opts?.urgent) {
+      const at = Date.now();
+      // Raised and acknowledged times go to the ward log for the handoff.
+      addWardEntry({ kind: 'alarm', at, message: t });
+      if (!openAlarms.current.length) setAlarmSince(at);
+      openAlarms.current = [...openAlarms.current, at];
       stopAlarmRef.current();
-      stopAlarmRef.current = startAlarm();
+      stopAlarmRef.current = startAlarm({ urgent: loudRef.current });
       setAlarm(t);
     }
   }, []);
+
+  // While HELP is up: say the message again every 30 s, and turn louder after 2 min.
+  useEffect(() => {
+    if (alarm == null || alarmSince == null) return;
+    let lastSpoken = Date.now();
+    const id = window.setInterval(() => {
+      const now = Date.now();
+      if (!loudRef.current && alarmStage(alarmSince, now) === 'escalated') {
+        loudRef.current = true;
+        setAlarmLoud(true);
+        stopAlarmRef.current();
+        stopAlarmRef.current = startAlarm({ urgent: true });
+      }
+      if (repeatDue(alarmSince, lastSpoken, now)) {
+        lastSpoken = now;
+        const s = settingsRef.current;
+        speak(alarm, { lang: s.lang, rate: s.rate, voiceURI: s.voiceURI });
+      }
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [alarm, alarmSince]);
 
   const allowActivation = useCallback(() => {
     const now = Date.now();
@@ -109,9 +153,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     () => ({
       settings, setSettings, setTourSettings, message, setMessage, history,
       clearHistory: () => setHistory([]),
-      learned, say, alarm, dismissAlarm, allowActivation,
+      learned, say, alarm, alarmSince, alarmLoud, dismissAlarm, allowActivation,
     }),
-    [settings, setSettings, message, history, learned, say, alarm, dismissAlarm, allowActivation],
+    [settings, setSettings, message, history, learned, say, alarm, alarmSince, alarmLoud, dismissAlarm, allowActivation],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
